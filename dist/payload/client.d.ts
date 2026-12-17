@@ -58,6 +58,22 @@ type EmailTemplateNoticeProps = {
 };
 /** Shown at the top of the E-pošta tab so nobody fills in fields that the project's own code overrides. */
 declare function EmailTemplateNotice(props: EmailTemplateNoticeProps): React.JSX.Element;
+type CarrierSwitchesProps = {
+    /** `on` = the starting value when nothing is saved yet; `tab` = position of the carrier's tab (1-based). */
+    carriers?: {
+        id: string;
+        name: string;
+        on: boolean;
+        tab?: number;
+    }[];
+};
+/**
+ * Carriers with an on/off switch each, above the tabs. A switch is the
+ * carrier's own `<id>.enabled` field, so nothing new is stored. The tab of a
+ * carrier that is off is hidden from view; its fields stay in the form, so
+ * what was entered there is kept.
+ */
+declare function CarrierSwitches(props: CarrierSwitchesProps): React.JSX.Element;
 
 type ShippingPanelProps = {
     /** Extra class on the root element. */
@@ -67,4 +83,4 @@ type ShippingPanelProps = {
 };
 declare function ShippingPanel({ className, styles }?: ShippingPanelProps): React.JSX.Element | null;
 
-export { AddressSearch, type AddressSearchProps, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, SettingSelect, type SettingSelectProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };
+export { AddressSearch, type AddressSearchProps, CarrierSwitches, type CarrierSwitchesProps, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, SettingSelect, type SettingSelectProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-17
+
+- Carriers are switched on and off on the settings screen: a switch per carrier above the tabs. A carrier that is off has its tab hidden and is not offered on orders or at checkout; what was entered on its tab is kept. The switch is the existing `<carrier>.enabled` field, so there is no schema change.
+- New option `settings.enabledByDefault: ['posta']`: list every carrier in `carriers` and say which start switched on; the rest stay off until someone switches them on.
+- After upgrading: `payload generate:importmap` (one new admin component).
+
 ## 0.1.2 — 2026-12-17
 
 Settings screen:

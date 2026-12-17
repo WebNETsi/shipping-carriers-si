@@ -152,6 +152,8 @@ function choiceField(args) {
   };
 }
 var addressSearchField = (name = "addressSearch", targets) => ({ name, type: "ui", admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } });
+var CARRIER_SWITCHES_COMPONENT = "@webnet/shipping-carriers/payload/client#CarrierSwitches";
+var carrierSwitchesField = (carriers, name = "carrierSwitches") => ({ name, type: "ui", admin: { components: { Field: { path: CARRIER_SWITCHES_COMPONENT, clientProps: { carriers } } } } });
 var EMAIL_NOTICE_COMPONENT = "@webnet/shipping-carriers/payload/client#EmailTemplateNotice";
 var emailNoticeField = (kind, name = "emailNotice") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_NOTICE_COMPONENT, clientProps: { kind } } } } });
 var emailPreviewField = (name = "emailPreview", group = "email") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_PREVIEW_COMPONENT, clientProps: { group } } } } });
@@ -834,6 +836,10 @@ var text = (name, sl, en, descSl, descEn) => ({
   label: { sl, en },
   ...descSl ? { admin: { description: { sl: descSl, en: descEn ?? descSl } } } : {}
 });
+var enabledByDefault = (o, id) => {
+  const list = o.settings?.enabledByDefault;
+  return Array.isArray(list) ? list.includes(id) : true;
+};
 function settingsGlobal(o, access) {
   const ids = o.carriers.map((c) => c.id);
   return {
@@ -842,6 +848,9 @@ function settingsGlobal(o, access) {
     admin: { ...o.settings.group ? { group: o.settings.group } : {} },
     access: { read: access, update: access },
     fields: [
+      // One place to switch carriers on and off, above the tabs. The tab of a carrier that is off is
+      // only hidden from view (not through a Payload condition, which would drop its fields from the form).
+      carrierSwitchesField(o.carriers.map((c, i) => ({ id: c.id, name: c.name, on: enabledByDefault(o, c.id), tab: i + 2 }))),
       {
         type: "tabs",
         tabs: [
@@ -890,7 +899,7 @@ function settingsGlobal(o, access) {
             name: c.id,
             label: c.name,
             fields: [
-              { name: "enabled", type: "checkbox", defaultValue: true, label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } },
+              { name: "enabled", type: "checkbox", defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } },
               ...c.settings.map((f) => settingToField(f, o.settings.slug, c.id)),
               ...o.checkout ? ratesFields(c) : []
             ]
@@ -976,7 +985,7 @@ async function resolveCarriers(o, req, saved) {
     const { enabled: enabledFlag, ...fromScreen } = values;
     let settings = mergeSettings(settingsFromEnv(carrier), fromScreen);
     settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }));
-    const enabled = enabledFlag !== false;
+    const enabled = (enabledFlag ?? enabledByDefault(o, carrier.id)) !== false;
     const configured = carrier.isConfigured(settings);
     let client = null;
     if (enabled && configured) {
@@ -1696,7 +1705,7 @@ var resolveOptions = (o) => ({
   addFields: o.addFields !== false,
   panel: o.panel !== false,
   panelOptions: typeof o.panel === "object" && o.panel ? o.panel : {},
-  settings: o.settings === false ? null : { slug: typeof o.settings === "object" && o.settings?.slug || SETTINGS_SLUG, group: typeof o.settings === "object" ? o.settings?.group : void 0, access: typeof o.settings === "object" ? o.settings?.access : void 0 },
+  settings: o.settings === false ? null : { slug: typeof o.settings === "object" && o.settings?.slug || SETTINGS_SLUG, group: typeof o.settings === "object" ? o.settings?.group : void 0, access: typeof o.settings === "object" ? o.settings?.access : void 0, enabledByDefault: typeof o.settings === "object" && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : void 0 },
   checkout: o.checkout === false ? null : (() => {
     const c = typeof o.checkout === "object" && o.checkout ? o.checkout : {};
     return { pointsSlug: c.pointsSlug || POINTS_SLUG, endpoints: c.endpoints !== false, rateLimit: c.rateLimit ?? 60, rates: c.rates, geocode: c.geocode };

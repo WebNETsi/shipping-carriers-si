@@ -146,7 +146,7 @@ describe('shippingPlugin config', () => {
     const out = shippingPlugin({ mapOrder, carriers: [posta(), dpd(), expressOne()], settings: { slug: 'dostava', group: 'Trgovina' } })(baseConfig()) as any
     const g = out.globals.find((x: any) => x.slug === 'dostava')
     expect(g.admin.group).toBe('Trgovina')
-    const tabs = g.fields[0].tabs
+    const tabs = g.fields[1].tabs
     expect(tabs.map((t: any) => t.name)).toEqual(['general', 'posta', 'dpd', 'expressone', 'email'])
     const postaTab = tabs[1].fields
     expect(postaTab.filter((x: any) => x.name).map((x: any) => x.name)).toEqual(['enabled', 'env', 'user', 'pass', 'komitentId', 'pogodbaId', 'podruznicaId', 'postaId', 'codCode', 'codIban', 'intlParcelType', 'apiUrl'])
@@ -162,6 +162,13 @@ describe('shippingPlugin config', () => {
     const all = JSON.stringify(g.fields)
     expect(all).not.toContain('"type":"select"')
     const general = tabs[0].fields
+    // Carriers are switched on and off in one place, above the tabs.
+    expect(g.fields[0]).toMatchObject({ name: 'carrierSwitches', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#CarrierSwitches', clientProps: { carriers: [{ id: 'posta', name: 'Pošta Slovenije', on: true, tab: 2 }, { id: 'dpd', name: 'DPD', on: true, tab: 3 }, { id: 'expressone', name: 'Express One', on: true, tab: 4 }] } } } } })
+    // No Payload condition on the tabs: it would drop the hidden carrier's fields from the form.
+    expect(tabs.every((t: any) => !t.admin?.condition)).toBe(true)
+    const some = shippingPlugin({ mapOrder, carriers: [posta(), dpd()], settings: { enabledByDefault: ['posta'] } })(baseConfig()) as any
+    expect(some.globals.at(-1).fields[0].admin.components.Field.clientProps.carriers.map((c: any) => c.on)).toEqual([true, false])
+    expect(some.globals.at(-1).fields[1].tabs[2].fields[0]).toMatchObject({ name: 'enabled', defaultValue: false })
     expect(general[0].validate('dpd')).toBe(true)
     expect(general[0].validate('gls')).toMatch(/posta, dpd, expressone/)
     expect(general[0].admin.components.Field.clientProps.options).toEqual([{ label: 'Pošta Slovenije', value: 'posta' }, { label: 'DPD', value: 'dpd' }, { label: 'Express One', value: 'expressone' }])
@@ -235,6 +242,12 @@ describe('settings resolution', () => {
 
     const off = harness({ carriers: [a.carrier, b.carrier], global: { fake: { key: 'k' }, other: { enabled: false } } })
     expect((await off.call('get', '/:id/shipping')).body.carriers.map((c: any) => c.id)).toEqual(['fake'])
+
+    // enabledByDefault: the others stay off until switched on on the screen — even with credentials in the environment.
+    const start = harness({ carriers: [a.carrier, b.carrier], settings: { enabledByDefault: ['fake'] }, global: { fake: { key: 'k' } } })
+    expect((await start.call('get', '/:id/shipping')).body.carriers.map((c: any) => c.id)).toEqual(['fake'])
+    const on = harness({ carriers: [a.carrier, b.carrier], settings: { enabledByDefault: ['fake'] }, global: { fake: { key: 'k' }, other: { enabled: true } } })
+    expect((await on.call('get', '/:id/shipping')).body.carriers.map((c: any) => c.id)).toEqual(['fake', 'other'])
     vi.unstubAllEnvs()
   })
 
@@ -520,7 +533,7 @@ describe('tracking e-mail', () => {
     const f = fakeCarrier('fake')
     const h = harness({ carriers: [f.carrier], email: { brand, replyTo: 'code@shop.example' }, global: { ...KEY, email: { brandName: 'Shranjeno ime', primaryColor: '#0044cc', from: 'Trgovina <info@shop.example>' } } })
     const ep = h.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
-    const tab = h.config.globals.at(-1).fields[0].tabs.at(-1)
+    const tab = h.config.globals.at(-1).fields[1].tabs.at(-1)
     expect(tab.fields.at(-1)).toMatchObject({ name: 'emailPreview', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailPreview' } } } })
     const ask = async (body: any, user: any = { id: 1 }, p: any = h.payload) => {
       const res: Response = await ep.handler({ user, payload: p, url: 'http://localhost/api/shipping/email-preview', i18n: { language: 'sl' }, json: async () => body })
@@ -555,14 +568,14 @@ describe('tracking e-mail', () => {
     const ownEp = own.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
     const res: Response = await ownEp.handler({ user: { id: 1 }, payload: own.payload, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({ email: { primaryColor: '#123456' } }) })
     expect(await res.json()).toMatchObject({ subject: 'Lastna', html: '<p>lastna CE123456789SI true</p>', customTemplate: true })
-    const noticeOf = (x: any) => x.config.globals.at(-1).fields[0].tabs.at(-1).fields[0]
+    const noticeOf = (x: any) => x.config.globals.at(-1).fields[1].tabs.at(-1).fields[0]
     expect(noticeOf(own)).toMatchObject({ name: 'emailNotice', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailTemplateNotice', clientProps: { kind: 'template' } } } } })
     expect(noticeOf(h).type).toBe('row')
 
     // sendTracking: the shop sends the e-mail itself — no preview, no endpoint.
     const self = harness({ carriers: [f.carrier], global: KEY, sendTracking: async () => {} })
     expect(self.config.endpoints.some((e: any) => e.path === '/shipping/email-preview')).toBe(false)
-    expect(self.config.globals.at(-1).fields[0].tabs.at(-1).fields.some((x: any) => x.name === 'emailPreview')).toBe(false)
+    expect(self.config.globals.at(-1).fields[1].tabs.at(-1).fields.some((x: any) => x.name === 'emailPreview')).toBe(false)
     expect(noticeOf(self).admin.components.Field.clientProps).toEqual({ kind: 'sending' })
   })
 
@@ -615,7 +628,7 @@ describe('credentials on the settings screen', () => {
 
   it('marks every secret setting of the real carriers, and only those', () => {
     const out = shippingPlugin({ mapOrder, carriers: [posta(), dpd(), expressOne()] })(baseConfig()) as any
-    const tabs = out.globals[1].fields[0].tabs
+    const tabs = out.globals[1].fields[1].tabs
     const hooked = tabs.flatMap((t: any) => t.fields.filter((x: any) => x.hooks?.beforeChange).map((x: any) => `${t.name}.${x.name}`))
     expect(hooked).toEqual(['posta.pass', 'dpd.pass', 'expressone.apiKey'])
     expect(tabs[1].fields.find((x: any) => x.name === 'pass').admin.description.sl).toContain('Shranjeno šifrirano')

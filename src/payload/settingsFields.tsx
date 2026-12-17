@@ -468,3 +468,84 @@ export function EmailTemplateNotice(props: EmailTemplateNoticeProps) {
     </div>
   )
 }
+
+export type CarrierSwitchesProps = {
+  /** `on` = the starting value when nothing is saved yet; `tab` = position of the carrier's tab (1-based). */
+  carriers?: { id: string; name: string; on: boolean; tab?: number }[]
+}
+
+const SWITCH_CSS = `
+.wps-carriers{margin-bottom:calc(var(--base)*1.2)}
+.wps-carriers ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.wps-carriers label{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--theme-elevation-150);border-radius:6px;background:var(--theme-elevation-0);cursor:pointer;font-size:14px;font-weight:600;color:var(--theme-elevation-800)}
+.wps-carriers label[data-on="true"]{border-color:var(--theme-success-500,#1f9d55)}
+.wps-carriers input{position:absolute;opacity:0;width:1px;height:1px}
+.wps-carriers .wps-sw{flex:none;width:38px;height:22px;border-radius:999px;background:var(--theme-elevation-250);position:relative;transition:background .15s}
+.wps-carriers .wps-sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.wps-carriers input:checked + .wps-sw{background:var(--theme-success-500,#1f9d55)}
+.wps-carriers input:checked + .wps-sw::after{transform:translateX(16px)}
+.wps-carriers input:focus-visible + .wps-sw{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:2px}
+.wps-carriers small{display:block;font-weight:400;font-size:12px;color:var(--theme-elevation-500)}
+@media (prefers-reduced-motion:reduce){.wps-carriers .wps-sw,.wps-carriers .wps-sw::after{transition:none}}
+`
+
+const TAB_BUTTONS = '.wps-carriers ~ .tabs-field > .tabs-field__tabs-wrap > .tabs-field__tabs > .tabs-field__tab-button'
+
+function CarrierSwitch({ id, name, checked, lang }: { id: string; name: string; checked: boolean; lang: 'sl' | 'en' }) {
+  const { setValue } = useField<boolean>({ path: `${id}.enabled` })
+  return (
+    <li>
+      <label data-on={checked}>
+        <input type="checkbox" role="switch" checked={checked} onChange={(e) => setValue(e.target.checked)} />
+        <span className="wps-sw" aria-hidden="true" />
+        <span>
+          {name}
+          <small>{checked ? (lang === 'sl' ? 'Vklopljen' : 'On') : lang === 'sl' ? 'Izklopljen' : 'Off'}</small>
+        </span>
+      </label>
+    </li>
+  )
+}
+
+/**
+ * Carriers with an on/off switch each, above the tabs. A switch is the
+ * carrier's own `<id>.enabled` field, so nothing new is stored. The tab of a
+ * carrier that is off is hidden from view; its fields stay in the form, so
+ * what was entered there is kept.
+ */
+export function CarrierSwitches(props: CarrierSwitchesProps) {
+  const { i18n } = useTranslation()
+  const lang = String(i18n?.language ?? 'sl').startsWith('sl') ? 'sl' : 'en'
+  const id = useId()
+  const root = useRef<HTMLDivElement | null>(null)
+  const carriers = props.carriers ?? []
+  // One string, so this redraws only when a switch changes.
+  const state = useFormFields(([fields]) => carriers.map((c) => (((fields as any)?.[`${c.id}.enabled`]?.value ?? c.on) !== false ? '1' : '0')).join(''))
+  const off = carriers.filter((c, i) => state[i] === '0' && c.tab)
+
+  // If the tab being looked at has just been hidden, go back to the first one.
+  useEffect(() => {
+    const buttons = root.current?.parentElement?.querySelectorAll<HTMLButtonElement>(TAB_BUTTONS)
+    if (!buttons?.length) return
+    if (off.some((c) => buttons[c.tab! - 1]?.classList.contains('tabs-field__tab-button--active'))) buttons[0].click()
+  }, [state])
+
+  return (
+    <div className="wps-carriers" role="group" aria-labelledby={`${id}-t`} ref={root}>
+      <style>{SWITCH_CSS + off.map((c) => `${TAB_BUTTONS}:nth-child(${c.tab}){display:none}`).join('')}</style>
+      <div className="field-label" id={`${id}-t`}>
+        {lang === 'sl' ? 'Prevozniki' : 'Carriers'}
+      </div>
+      <ul>
+        {carriers.map((c, i) => (
+          <CarrierSwitch key={c.id} id={c.id} name={c.name} checked={state[i] === '1'} lang={lang} />
+        ))}
+      </ul>
+      <div className="field-description" style={{ marginTop: 8 }}>
+        {lang === 'sl'
+          ? 'Vklopljen prevoznik ima spodaj svoj zavihek, kjer vpišete njegove podatke. Na naročilih je na voljo, ko so podatki vpisani. Sprememba velja po shranjevanju.'
+          : 'A carrier that is on has its own tab below for its details. It is offered on orders once those are entered. The change applies after saving.'}
+      </div>
+    </div>
+  )
+}

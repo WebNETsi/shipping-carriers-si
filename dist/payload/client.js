@@ -372,6 +372,52 @@ function EmailTemplateNotice(props) {
     }
   );
 }
+var SWITCH_CSS = `
+.wps-carriers{margin-bottom:calc(var(--base)*1.2)}
+.wps-carriers ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.wps-carriers label{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--theme-elevation-150);border-radius:6px;background:var(--theme-elevation-0);cursor:pointer;font-size:14px;font-weight:600;color:var(--theme-elevation-800)}
+.wps-carriers label[data-on="true"]{border-color:var(--theme-success-500,#1f9d55)}
+.wps-carriers input{position:absolute;opacity:0;width:1px;height:1px}
+.wps-carriers .wps-sw{flex:none;width:38px;height:22px;border-radius:999px;background:var(--theme-elevation-250);position:relative;transition:background .15s}
+.wps-carriers .wps-sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.wps-carriers input:checked + .wps-sw{background:var(--theme-success-500,#1f9d55)}
+.wps-carriers input:checked + .wps-sw::after{transform:translateX(16px)}
+.wps-carriers input:focus-visible + .wps-sw{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:2px}
+.wps-carriers small{display:block;font-weight:400;font-size:12px;color:var(--theme-elevation-500)}
+@media (prefers-reduced-motion:reduce){.wps-carriers .wps-sw,.wps-carriers .wps-sw::after{transition:none}}
+`;
+var TAB_BUTTONS = ".wps-carriers ~ .tabs-field > .tabs-field__tabs-wrap > .tabs-field__tabs > .tabs-field__tab-button";
+function CarrierSwitch({ id, name, checked, lang }) {
+  const { setValue } = useField({ path: `${id}.enabled` });
+  return /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsxs("label", { "data-on": checked, children: [
+    /* @__PURE__ */ jsx("input", { type: "checkbox", role: "switch", checked, onChange: (e) => setValue(e.target.checked) }),
+    /* @__PURE__ */ jsx("span", { className: "wps-sw", "aria-hidden": "true" }),
+    /* @__PURE__ */ jsxs("span", { children: [
+      name,
+      /* @__PURE__ */ jsx("small", { children: checked ? lang === "sl" ? "Vklopljen" : "On" : lang === "sl" ? "Izklopljen" : "Off" })
+    ] })
+  ] }) });
+}
+function CarrierSwitches(props) {
+  const { i18n } = useTranslation();
+  const lang = String(i18n?.language ?? "sl").startsWith("sl") ? "sl" : "en";
+  const id = useId();
+  const root = useRef(null);
+  const carriers = props.carriers ?? [];
+  const state = useFormFields(([fields]) => carriers.map((c) => (fields?.[`${c.id}.enabled`]?.value ?? c.on) !== false ? "1" : "0").join(""));
+  const off = carriers.filter((c, i) => state[i] === "0" && c.tab);
+  useEffect(() => {
+    const buttons = root.current?.parentElement?.querySelectorAll(TAB_BUTTONS);
+    if (!buttons?.length) return;
+    if (off.some((c) => buttons[c.tab - 1]?.classList.contains("tabs-field__tab-button--active"))) buttons[0].click();
+  }, [state]);
+  return /* @__PURE__ */ jsxs("div", { className: "wps-carriers", role: "group", "aria-labelledby": `${id}-t`, ref: root, children: [
+    /* @__PURE__ */ jsx("style", { children: SWITCH_CSS + off.map((c) => `${TAB_BUTTONS}:nth-child(${c.tab}){display:none}`).join("") }),
+    /* @__PURE__ */ jsx("div", { className: "field-label", id: `${id}-t`, children: lang === "sl" ? "Prevozniki" : "Carriers" }),
+    /* @__PURE__ */ jsx("ul", { children: carriers.map((c, i) => /* @__PURE__ */ jsx(CarrierSwitch, { id: c.id, name: c.name, checked: state[i] === "1", lang }, c.id)) }),
+    /* @__PURE__ */ jsx("div", { className: "field-description", style: { marginTop: 8 }, children: lang === "sl" ? "Vklopljen prevoznik ima spodaj svoj zavihek, kjer vpi\u0161ete njegove podatke. Na naro\u010Dilih je na voljo, ko so podatki vpisani. Sprememba velja po shranjevanju." : "A carrier that is on has its own tab below for its details. It is offered on orders once those are entered. The change applies after saving." })
+  ] });
+}
 
 // src/payload/client.tsx
 import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
@@ -1102,6 +1148,7 @@ function ShippingPanel({ className, styles } = {}) {
 var client_default = ShippingPanel;
 export {
   AddressSearch,
+  CarrierSwitches,
   EmailPreview,
   EmailTemplateNotice,
   SettingSelect,

@@ -133,6 +133,12 @@ type ShippingSettingsOptions = {
     access?: (args: {
         req: PayloadRequest;
     }) => boolean | Promise<boolean>;
+    /**
+     * Carriers that start switched on (ids, e.g. `['posta']`); the rest start off
+     * until someone switches them on at the top of the settings screen. Default: all on.
+     * Only a starting value — once saved, the screen decides.
+     */
+    enabledByDefault?: string[];
 };
 type ShippingFieldNames = {
     /** Group field that stores the shipment (carrier, ref, status, …). Default `shipping`. */
@@ -253,7 +259,7 @@ type ResolvedOptions = Required<Pick<ShippingPluginOptions, 'carriers' | 'collec
     panel: boolean;
     panelOptions: ShippingPanelOptions;
     /** null when the settings screen is switched off. */
-    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access'> | null;
+    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access' | 'enabledByDefault'> | null;
     /** The collection already has `processNumber` as a number field (from the Pošta-only package): write numbers, not text. */
     numericProcessNumber?: boolean;
     /** null when checkout is switched off. */
@@ -384,7 +390,9 @@ type ResolvedCarrier = {
     problem?: string;
 };
 /** Environment → settings screen → `carrierSettings` from code, for every carrier. */
-declare function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'carrierSettings'>, req: PayloadRequest, saved: Doc): Promise<ResolvedCarrier[]>;
+declare function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'carrierSettings'> & {
+    settings?: ResolvedOptions['settings'];
+}, req: PayloadRequest, saved: Doc): Promise<ResolvedCarrier[]>;
 declare const generalSettings: (saved: Doc) => {
     defaultCarrier?: string;
     labelFormat: LabelFormat;

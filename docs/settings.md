@@ -6,11 +6,26 @@ The plugin adds a Payload **global** — *Nastavitve dostave* / *Shipping settin
 
 | Tab | Fields |
 |---|---|
+| *(above the tabs)* | A switch per carrier |
 | **Splošno** (General) | Default carrier · label format (a5 / a6 / a4) · margin around the label · sender address (used when ordering a courier pickup) |
 | **One tab per carrier** | "Use this carrier" switch + that carrier's settings — see [carriers.md](carriers.md) — and its checkout price lists (door, pickup point) — see [checkout.md](checkout.md) |
 | **E-pošta** (E-mail) | Brand name, shop URL, logo URL and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC · a live preview of the tracking e-mail |
 
 The tabs are built from the `carriers` you pass to the plugin: a project with only `posta()` has only the Pošta tab.
+
+## Switching carriers on and off
+
+Above the tabs, **Prevozniki** has a switch per carrier. A carrier that is off has its tab hidden, is not offered on the order screen and not at checkout; its saved details are kept. So a project can list every carrier in code once and leave the choice to the shop:
+
+```ts
+shippingPlugin({
+  carriers: [posta(), dpd(), expressOne(), gls()],
+  settings: { enabledByDefault: ['posta'] }, // the others start off
+  mapOrder,
+})
+```
+
+`enabledByDefault` is only the starting value; once the screen is saved, the screen decides. Without it every listed carrier starts on. A carrier's columns exist in the database whether it is on or off, so switching needs no schema change.
 
 Choices (environment, label format, default carrier, zone countries, …) are entered through dropdowns but stored as plain text and checked on save. That is deliberate: Payload turns a select field into a Postgres enum, and adding a carrier later would then need an enum migration.
 

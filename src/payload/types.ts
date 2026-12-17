@@ -111,6 +111,12 @@ export type ShippingSettingsOptions = {
    * `update` access without a per-document condition.
    */
   access?: (args: { req: PayloadRequest }) => boolean | Promise<boolean>
+  /**
+   * Carriers that start switched on (ids, e.g. `['posta']`); the rest start off
+   * until someone switches them on at the top of the settings screen. Default: all on.
+   * Only a starting value — once saved, the screen decides.
+   */
+  enabledByDefault?: string[]
 }
 
 export type ShippingFieldNames = {
@@ -208,7 +214,7 @@ export type ResolvedOptions = Required<Pick<ShippingPluginOptions, 'carriers' | 
     panel: boolean
     panelOptions: ShippingPanelOptions
     /** null when the settings screen is switched off. */
-    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access'> | null
+    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access' | 'enabledByDefault'> | null
     /** The collection already has `processNumber` as a number field (from the Pošta-only package): write numbers, not text. */
     numericProcessNumber?: boolean
     /** null when checkout is switched off. */

@@ -83,7 +83,7 @@ describe('plugin config with checkout', () => {
     expect(out.collections.map((c: any) => c.slug)).toEqual(['orders', 'shipping-pickup-points'])
     expect(out.collections[0].fields.map((f: any) => f.name)).toContain('delivery')
     expect(out.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual(['get /mine', 'get /shipping/address-search', 'post /shipping/email-preview', 'post /shipping/options', 'get /shipping/pickup-points', 'get /shipping/geocode', 'post /shipping/pickup-points/sync', 'post /shipping/pickup-points/import'])
-    const tabs = out.globals[0].fields[0].tabs
+    const tabs = out.globals[0].fields[1].tabs
     const groups = (tab: any) => tab.fields.filter((f: any) => f.type === 'collapsible').map((f: any) => f.fields[0].name)
     // Pošta has no parcel-locker service in this package, so no pickup price list.
     expect(groups(tabs[1])).toEqual(['door'])
@@ -99,7 +99,7 @@ describe('plugin config with checkout', () => {
     expect(off.collections).toHaveLength(1)
     expect(off.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/email-preview'])
     expect(off.collections[0].fields.map((f: any) => f.name)).not.toContain('delivery')
-    expect(off.globals[0].fields[0].tabs[1].fields.some((f: any) => f.type === 'collapsible')).toBe(false)
+    expect(off.globals[0].fields[1].tabs[1].fields.some((f: any) => f.type === 'collapsible')).toBe(false)
     expect(() => shippingCheckout({ config: off } as any).options({ country: 'SI', weightGrams: 1, value: 1 })).toThrow(/switched off/)
     expect(() => shippingCheckout({ config: {} } as any)).toThrow(/not in this Payload config/)
     const taken = { collections: [{ slug: 'orders', fields: [] }, { slug: 'shipping-pickup-points', fields: [] }] } as any
@@ -119,7 +119,7 @@ describe('plugin config with checkout', () => {
 describe('settings screen helpers', () => {
   it('zone countries are picked from a list and stored as text; the address search is for staff and suggests streets', async () => {
     const out = shippingPlugin({ carriers: [gls()], mapOrder: () => ({ addressee: {} }) })({ collections: [{ slug: 'orders', fields: [] }] } as any) as any
-    const glsTab = out.globals[0].fields[0].tabs[1].fields
+    const glsTab = out.globals[0].fields[1].tabs[1].fields
     const zones = glsTab.find((f: any) => f.type === 'collapsible').fields[0].fields.find((f: any) => f.name === 'zones')
     const countries = zones.fields[0]
     expect(countries).toMatchObject({ name: 'countries', type: 'text', required: true })

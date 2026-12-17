@@ -19,7 +19,7 @@ export const resolveOptions = (o: ShippingPluginOptions): ResolvedOptions => ({
   settings:
     o.settings === false
       ? null
-      : { slug: (typeof o.settings === 'object' && o.settings?.slug) || SETTINGS_SLUG, group: typeof o.settings === 'object' ? o.settings?.group : undefined, access: typeof o.settings === 'object' ? o.settings?.access : undefined },
+      : { slug: (typeof o.settings === 'object' && o.settings?.slug) || SETTINGS_SLUG, group: typeof o.settings === 'object' ? o.settings?.group : undefined, access: typeof o.settings === 'object' ? o.settings?.access : undefined, enabledByDefault: typeof o.settings === 'object' && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : undefined },
   checkout:
     o.checkout === false
       ? null

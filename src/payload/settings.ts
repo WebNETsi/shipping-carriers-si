@@ -3,7 +3,7 @@ import { mergeSettings, settingsFromEnv, type Carrier, type CarrierClient, type 
 import { labelFormat } from '../labels'
 import { decryptSecret, encryptionSecret, isEncrypted, RAW_CONTEXT, secretHooks, SECRET_MASK } from './secrets'
 import { ratesFields } from './checkout'
-import { addressSearchField, choiceField, emailNoticeField, emailPreviewField } from './fields'
+import { addressSearchField, carrierSwitchesField, choiceField, emailNoticeField, emailPreviewField } from './fields'
 import type { Doc, ResolvedOptions } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -51,6 +51,12 @@ const text = (name: string, sl: string, en: string, descSl?: string, descEn?: st
   ...(descSl ? { admin: { description: { sl: descSl, en: descEn ?? descSl } } } : {}),
 })
 
+/** Whether a carrier is on when the screen has no saved answer yet. */
+export const enabledByDefault = (o: { settings?: ResolvedOptions['settings'] }, id: string): boolean => {
+  const list = o.settings?.enabledByDefault
+  return Array.isArray(list) ? list.includes(id) : true
+}
+
 export function settingsGlobal(o: ResolvedOptions, access: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): GlobalConfig {
   const ids = o.carriers.map((c) => c.id)
   return {
@@ -59,6 +65,9 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
     admin: { ...(o.settings!.group ? { group: o.settings!.group } : {}) },
     access: { read: access as any, update: access as any },
     fields: [
+      // One place to switch carriers on and off, above the tabs. The tab of a carrier that is off is
+      // only hidden from view (not through a Payload condition, which would drop its fields from the form).
+      carrierSwitchesField(o.carriers.map((c, i) => ({ id: c.id, name: c.name, on: enabledByDefault(o, c.id), tab: i + 2 }))),
       {
         type: 'tabs',
         tabs: [
@@ -107,7 +116,7 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
             name: c.id,
             label: c.name,
             fields: [
-              { name: 'enabled', type: 'checkbox', defaultValue: true, label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } } as Field,
+              { name: 'enabled', type: 'checkbox', defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } } as Field,
               ...c.settings.map((f) => settingToField(f, o.settings!.slug, c.id)),
               ...(o.checkout ? ratesFields(c) : []),
             ],
@@ -202,7 +211,7 @@ function decryptScreen(carrier: Carrier, screen: Doc, req: PayloadRequest): { va
 }
 
 /** Environment → settings screen → `carrierSettings` from code, for every carrier. */
-export async function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'carrierSettings'>, req: PayloadRequest, saved: Doc): Promise<ResolvedCarrier[]> {
+export async function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'carrierSettings'> & { settings?: ResolvedOptions['settings'] }, req: PayloadRequest, saved: Doc): Promise<ResolvedCarrier[]> {
   const out: ResolvedCarrier[] = []
   for (const carrier of o.carriers) {
     const screen = (saved?.[carrier.id] ?? {}) as Doc
@@ -210,7 +219,7 @@ export async function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'car
     const { enabled: enabledFlag, ...fromScreen } = values
     let settings = mergeSettings(settingsFromEnv(carrier), fromScreen)
     settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }))
-    const enabled = enabledFlag !== false
+    const enabled = (enabledFlag ?? enabledByDefault(o, carrier.id)) !== false
     const configured = carrier.isConfigured(settings)
     let client: CarrierClient | null = null
     if (enabled && configured) {
