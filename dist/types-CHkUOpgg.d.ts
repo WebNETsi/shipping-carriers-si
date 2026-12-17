@@ -146,7 +146,13 @@ type SettingField = {
         sl: string;
         en: string;
     };
-    type: 'text' | 'secret' | 'number' | 'checkbox' | 'select';
+    /** `addressSearch` is not a setting: it is a search box on the settings screen that fills the fields named in `targets`. */
+    type: 'text' | 'secret' | 'number' | 'checkbox' | 'select' | 'addressSearch';
+    targets?: {
+        street?: string;
+        postalCode?: string;
+        city?: string;
+    };
     options?: {
         label: string;
         value: string;

@@ -452,6 +452,7 @@ export const gls = (): Carrier => {
       { name: 'clientNumber', type: 'number', env: 'GLS_CLIENT_NUMBER', required: true, label: { sl: 'Številka stranke (Client Number)', en: 'Client number' } },
       { name: 'country', type: 'select', env: 'GLS_COUNTRY', default: 'SI', label: { sl: 'Država računa', en: 'Account country' }, options: [{ label: 'Slovenija (mygls.si)', value: 'SI' }, { label: 'Hrvaška (mygls.hr)', value: 'HR' }] },
       { name: 'senderName', type: 'text', env: 'GLS_SENDER_NAME', required: true, label: { sl: 'Pošiljatelj — naziv', en: 'Sender — name' }, help: { sl: 'Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.', en: 'Where GLS collects the parcels. Printed on the label.' } },
+      { name: 'senderSearch', type: 'addressSearch', label: { sl: 'Poišči naslov pošiljatelja', en: 'Find the sender address' }, targets: { street: 'senderStreet', postalCode: 'senderPostalCode', city: 'senderCity' } },
       { name: 'senderStreet', type: 'text', env: 'GLS_SENDER_STREET', required: true, label: { sl: 'Pošiljatelj — ulica in hišna številka', en: 'Sender — street and house number' } },
       { name: 'senderPostalCode', type: 'text', env: 'GLS_SENDER_POSTAL_CODE', required: true, label: { sl: 'Pošiljatelj — poštna številka', en: 'Sender — postal code' } },
       { name: 'senderCity', type: 'text', env: 'GLS_SENDER_CITY', required: true, label: { sl: 'Pošiljatelj — kraj', en: 'Sender — city' } },

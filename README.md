@@ -38,7 +38,7 @@ For DPD, Express One and GLS the requests follow the documentation and are cover
 `dist/` is committed, so installing from git needs no build step. Pin a tag:
 
 ```bash
-pnpm add "git+https://github.com/WebNETsi/shipping-carriers-si.git#v0.1.1"
+pnpm add "git+https://github.com/WebNETsi/shipping-carriers-si.git#v0.1.2"
 ```
 
 ## Quick start: Payload

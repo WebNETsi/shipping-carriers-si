@@ -152,7 +152,8 @@ describe('shippingPlugin config', () => {
     expect(postaTab.filter((x: any) => x.name).map((x: any) => x.name)).toEqual(['enabled', 'env', 'user', 'pass', 'komitentId', 'pogodbaId', 'podruznicaId', 'postaId', 'codCode', 'codIban', 'intlParcelType', 'apiUrl'])
     const env = postaTab.find((x: any) => x.name === 'env')
     expect(env.type).toBe('text')
-    expect(env.admin.description.sl).toContain('test = Test (tstePortal)')
+    // Entered through a dropdown, stored as text: the options travel to the admin component.
+    expect(env.admin.components.Field).toEqual({ path: '@webnet/shipping-carriers/payload/client#SettingSelect', clientProps: { options: [{ label: 'Test (tstePortal)', value: 'test' }, { label: 'Produkcija (ePortal)', value: 'production' }], multiple: false, placeholder: { sl: 'Privzeto: Test (tstePortal)', en: 'Default: Test (tstePortal)' } } })
     expect(env.admin.description.sl).toContain('POSTA_ENV')
     expect(env.validate('production')).toBe(true)
     expect(env.validate('')).toBe(true)
@@ -163,6 +164,11 @@ describe('shippingPlugin config', () => {
     const general = tabs[0].fields
     expect(general[0].validate('dpd')).toBe(true)
     expect(general[0].validate('gls')).toMatch(/posta, dpd, expressone/)
+    expect(general[0].admin.components.Field.clientProps.options).toEqual([{ label: 'Pošta Slovenije', value: 'posta' }, { label: 'DPD', value: 'dpd' }, { label: 'Express One', value: 'expressone' }])
+    expect(general[1].fields[0].admin.components.Field.clientProps.options.map((x: any) => x.value)).toEqual(['a5', 'a6', 'a4'])
+    // The sender address has a search box (GURS) that fills the three fields beside it.
+    const sender = general.find((x: any) => x.name === 'sender')
+    expect(sender.fields[1]).toMatchObject({ name: 'addressSearch', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#AddressSearch' } } } })
     expect(tabs[4].fields.flatMap((x: any) => x.fields ?? [x]).map((x: any) => x.name)).toEqual(expect.arrayContaining(['brandName', 'logoUrl', 'primaryColor', 'footer', 'from', 'replyTo']))
   })
 
@@ -508,6 +514,56 @@ describe('tracking e-mail', () => {
     const failing = harness({ carriers: [f.carrier], global: KEY, email: { render: () => { throw new Error('SMTP down') } } })
     shipped(failing)
     expect(await failing.call('post', '/:id/shipping/send-tracking')).toMatchObject({ status: 502, body: { error: 'E-pošte ni bilo mogoče poslati: SMTP down' } })
+  })
+
+  it('settings screen preview: the form as it stands, through the same template as a real send', async () => {
+    const f = fakeCarrier('fake')
+    const h = harness({ carriers: [f.carrier], email: { brand, replyTo: 'code@shop.example' }, global: { ...KEY, email: { brandName: 'Shranjeno ime', primaryColor: '#0044cc', from: 'Trgovina <info@shop.example>' } } })
+    const ep = h.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
+    const tab = h.config.globals.at(-1).fields[0].tabs.at(-1)
+    expect(tab.fields.at(-1)).toMatchObject({ name: 'emailPreview', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailPreview' } } } })
+    const ask = async (body: any, user: any = { id: 1 }, p: any = h.payload) => {
+      const res: Response = await ep.handler({ user, payload: p, url: 'http://localhost/api/shipping/email-preview', i18n: { language: 'sl' }, json: async () => body })
+      return { status: res.status, body: await res.json() }
+    }
+    expect((await ask({}, null)).status).toBe(403)
+
+    // Saved values when the form sends nothing; the order has no shipment yet, so sample number + the carrier's link.
+    const saved = await ask({})
+    expect(saved.body).toMatchObject({ locale: 'sl', from: 'Trgovina <info@shop.example>', replyTo: 'code@shop.example', customTemplate: false, sample: false, orderNumber: 7 })
+    expect(saved.body.html).toContain('background:#0044cc')
+    expect(saved.body.html).toContain('Shranjeno ime')
+    expect(saved.body.html).toContain('href="https://t/CE123456789SI"')
+
+    // Unsaved form values win; an emptied field falls back to the brand from code; unknown keys are ignored.
+    const live = await ask({ email: { brandName: 'Novo ime', primaryColor: '', from: 'Nov <nov@shop.example>', evil: '<script>' }, locale: 'de' })
+    expect(live.body).toMatchObject({ locale: 'de', from: 'Nov <nov@shop.example>' })
+    expect(live.body.html).toContain('Novo ime')
+    expect(live.body.html).not.toContain('#0044cc')
+    expect(live.body.html).toContain('Ihr Paket wurde an FAKE übergeben.')
+    expect(JSON.stringify(live.body)).not.toContain('<script>')
+    expect(h.sent).toHaveLength(0)
+    expect(h.updates).toHaveLength(0)
+
+    // No orders at all: made-up sample data.
+    const empty = await ask({}, { id: 1 }, { ...h.payload, find: async () => ({ docs: [] }) })
+    expect(empty.body).toMatchObject({ sample: true, orderNumber: null })
+    expect(empty.body.html).toContain('CE123456789SI')
+
+    // A shop with its own template is told so, and sees that template.
+    const own = harness({ carriers: [f.carrier], global: KEY, email: { render: (c: any) => ({ subject: 'Lastna', html: `<p>lastna ${c.trackingNumber} ${c.preview}</p>` }) } })
+    const ownEp = own.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
+    const res: Response = await ownEp.handler({ user: { id: 1 }, payload: own.payload, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({ email: { primaryColor: '#123456' } }) })
+    expect(await res.json()).toMatchObject({ subject: 'Lastna', html: '<p>lastna CE123456789SI true</p>', customTemplate: true })
+    const noticeOf = (x: any) => x.config.globals.at(-1).fields[0].tabs.at(-1).fields[0]
+    expect(noticeOf(own)).toMatchObject({ name: 'emailNotice', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailTemplateNotice', clientProps: { kind: 'template' } } } } })
+    expect(noticeOf(h).type).toBe('row')
+
+    // sendTracking: the shop sends the e-mail itself — no preview, no endpoint.
+    const self = harness({ carriers: [f.carrier], global: KEY, sendTracking: async () => {} })
+    expect(self.config.endpoints.some((e: any) => e.path === '/shipping/email-preview')).toBe(false)
+    expect(self.config.globals.at(-1).fields[0].tabs.at(-1).fields.some((x: any) => x.name === 'emailPreview')).toBe(false)
+    expect(noticeOf(self).admin.components.Field.clientProps).toEqual({ kind: 'sending' })
   })
 
   it('a custom sendTracking function takes over completely', async () => {

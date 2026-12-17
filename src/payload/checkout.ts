@@ -16,6 +16,7 @@ import {
   type RatedCarrier,
 } from '../checkout'
 import { ShippingError, ShippingValidationError, type Carrier, type PickupPoint } from '../index'
+import { choiceField, COUNTRY_OPTIONS } from './fields'
 import { loadSettings, resolveCarriers } from './settings'
 import type { Doc, ResolvedOptions } from './types'
 
@@ -64,13 +65,15 @@ function ratesGroup(name: 'door' | 'pickup', carrier: Carrier): Field {
             labels: { singular: L('Območje', 'Zone'), plural: L('Območja', 'Zones') },
             admin: { description: L('Vsako območje je skupina držav z istim cenikom. Država brez območja nima te dostave.', 'A zone is a group of countries with one price list. A country in no zone does not get this delivery.') },
             fields: [
-              {
+              choiceField({
                 name: 'countries',
-                type: 'text',
-                required: true,
                 label: L('Države', 'Countries'),
-                admin: { description: L('Dvočrkovne oznake, ločene z vejico: SI ali HR, AT, IT. Zvezdica (*) pomeni vse ostale države.', 'Two-letter codes separated by commas: SI or HR, AT, IT. An asterisk (*) means every other country.') },
-              },
+                required: true,
+                multiple: true,
+                allowOther: true,
+                options: COUNTRY_OPTIONS,
+                description: L('Izberite eno ali več držav z istim cenikom. »Vse ostale države« zajame vse, ki niso v nobenem drugem območju.', 'Pick one or more countries that share this price list. “Every other country” covers all that are in no other zone.'),
+              }),
               {
                 name: 'brackets',
                 type: 'array',
@@ -168,9 +171,9 @@ export function pickupPointsCollection(o: ResolvedOptions, access: (args: { req:
       {
         type: 'row',
         fields: [
-          { name: 'carrier', type: 'text', required: true, index: true, label: L('Prevoznik', 'Carrier'), admin: { width: '25%', description: o.carriers.map((c) => c.id).join(' · ') } },
+          choiceField({ name: 'carrier', label: L('Prevoznik', 'Carrier'), required: true, index: true, width: '25%', options: o.carriers.map((c) => ({ label: c.name, value: c.id })) }),
           { name: 'code', type: 'text', required: true, index: true, label: L('Oznaka pri prevozniku', 'Carrier code'), admin: { width: '25%' } },
-          { name: 'type', type: 'text', label: L('Vrsta', 'Type'), admin: { width: '25%', description: 'locker · parcelshop' } },
+          choiceField({ name: 'type', label: L('Vrsta', 'Type'), width: '25%', allowOther: true, options: [{ value: 'locker', label: L('Paketomat', 'Parcel locker') }, { value: 'parcelshop', label: L('Prevzemno mesto', 'Parcel shop') }] }),
           { name: 'active', type: 'checkbox', defaultValue: true, index: true, label: L('Aktivno', 'Active'), admin: { width: '25%' } },
         ],
       },
@@ -442,6 +445,36 @@ export function shippingCheckout(payload: Payload): ShippingCheckout {
 }
 
 // ──────────────────────────────── endpoints ────────────────────────────────
+
+/**
+ * `GET /api/shipping/address-search?q=` — the address search box on the
+ * settings screen (GURS). For staff only; always present, whether or not the
+ * storefront checkout is switched on.
+ */
+export function addressSearchEndpoint(staff: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): Endpoint {
+  const cache = new Map<string, { at: number; results: GeocodedAddress[] }>()
+  return {
+    path: '/shipping/address-search',
+    method: 'get',
+    handler: async (req) => {
+      if (!req.user || !(await staff({ req }))) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+      const q = (new URL(req.url ?? 'http://x').searchParams.get('q') ?? '').trim().slice(0, 120)
+      const send = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+      if (q.length < 3) return send({ results: [] })
+      const key = q.toLowerCase()
+      const hit = cache.get(key)
+      if (hit && Date.now() - hit.at < GEOCODE_TTL) return send({ results: hit.results, attribution: GURS_ATTRIBUTION })
+      try {
+        const results = await geocodeGurs(q, { limit: 8, suggest: true })
+        if (cache.size >= 500) cache.delete(cache.keys().next().value as string)
+        cache.set(key, { at: Date.now(), results })
+        return send({ results, attribution: GURS_ATTRIBUTION })
+      } catch (err) {
+        return send({ error: (err as Error).message, results: [] }, 502)
+      }
+    },
+  }
+}
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 

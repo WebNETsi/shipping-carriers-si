@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ShippingValidationError, type Carrier, type CarrierClient, type PickupPoint } from '../src'
 import { dpd } from '../src/carriers/dpd/index'
 import { expressOne } from '../src/carriers/expressone/index'
+import { gls } from '../src/carriers/gls/index'
 import { posta } from '../src/carriers/posta/index'
 import { shippingCheckout, shippingPlugin, type ShippingPluginOptions } from '../src/payload'
 import { createLimiter } from '../src/payload/checkout'
@@ -81,7 +82,7 @@ describe('plugin config with checkout', () => {
     const out = shippingPlugin({ carriers: [posta(), dpd(), expressOne()], mapOrder: () => ({ addressee: {} }) })({ collections: [{ slug: 'orders', fields: [] }], endpoints: [{ path: '/mine', method: 'get', handler: () => new Response('') }] } as any) as any
     expect(out.collections.map((c: any) => c.slug)).toEqual(['orders', 'shipping-pickup-points'])
     expect(out.collections[0].fields.map((f: any) => f.name)).toContain('delivery')
-    expect(out.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual(['get /mine', 'post /shipping/options', 'get /shipping/pickup-points', 'get /shipping/geocode', 'post /shipping/pickup-points/sync', 'post /shipping/pickup-points/import'])
+    expect(out.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual(['get /mine', 'get /shipping/address-search', 'post /shipping/email-preview', 'post /shipping/options', 'get /shipping/pickup-points', 'get /shipping/geocode', 'post /shipping/pickup-points/sync', 'post /shipping/pickup-points/import'])
     const tabs = out.globals[0].fields[0].tabs
     const groups = (tab: any) => tab.fields.filter((f: any) => f.type === 'collapsible').map((f: any) => f.fields[0].name)
     // Pošta has no parcel-locker service in this package, so no pickup price list.
@@ -96,7 +97,7 @@ describe('plugin config with checkout', () => {
     const base = () => ({ collections: [{ slug: 'orders', fields: [] }] }) as any
     const off = shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }), checkout: false })(base()) as any
     expect(off.collections).toHaveLength(1)
-    expect(off.endpoints).toBeUndefined()
+    expect(off.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/email-preview'])
     expect(off.collections[0].fields.map((f: any) => f.name)).not.toContain('delivery')
     expect(off.globals[0].fields[0].tabs[1].fields.some((f: any) => f.type === 'collapsible')).toBe(false)
     expect(() => shippingCheckout({ config: off } as any).options({ country: 'SI', weightGrams: 1, value: 1 })).toThrow(/switched off/)
@@ -104,7 +105,7 @@ describe('plugin config with checkout', () => {
     const taken = { collections: [{ slug: 'orders', fields: [] }, { slug: 'shipping-pickup-points', fields: [] }] } as any
     expect(() => shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }) })(taken)).toThrow(/already exists/)
     const priv = shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }), checkout: { endpoints: false, pointsSlug: 'tocke' } })(base()) as any
-    expect(priv.endpoints.map((e: any) => e.path)).toEqual(['/shipping/pickup-points/sync', '/shipping/pickup-points/import'])
+    expect(priv.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/email-preview', '/shipping/pickup-points/sync', '/shipping/pickup-points/import'])
     expect(priv.collections[1].slug).toBe('tocke')
   })
 
@@ -112,6 +113,43 @@ describe('plugin config with checkout', () => {
     const s = setup({ staff: false })
     const c = s.config.collections[1]
     for (const op of ['read', 'create', 'update', 'delete']) expect(await c.access[op]({ req: { user: null } })).toBe(false)
+  })
+})
+
+describe('settings screen helpers', () => {
+  it('zone countries are picked from a list and stored as text; the address search is for staff and suggests streets', async () => {
+    const out = shippingPlugin({ carriers: [gls()], mapOrder: () => ({ addressee: {} }) })({ collections: [{ slug: 'orders', fields: [] }] } as any) as any
+    const glsTab = out.globals[0].fields[0].tabs[1].fields
+    const zones = glsTab.find((f: any) => f.type === 'collapsible').fields[0].fields.find((f: any) => f.name === 'zones')
+    const countries = zones.fields[0]
+    expect(countries).toMatchObject({ name: 'countries', type: 'text', required: true })
+    expect(countries.admin.components.Field.clientProps).toMatchObject({ multiple: true })
+    expect(countries.admin.components.Field.clientProps.options.slice(0, 2).map((o: any) => o.value)).toEqual(['SI', 'HR'])
+    expect(countries.validate('SI, HR, *')).toBe(true)
+    expect(countries.validate('')).toMatch(/obvezno/)
+    // GLS's sender address gets the search box too, wired to its own field names.
+    expect(glsTab.find((f: any) => f.name === 'senderSearch')).toMatchObject({ type: 'ui', admin: { components: { Field: { clientProps: { targets: { street: 'senderStreet', postalCode: 'senderPostalCode', city: 'senderCity' } } } } } })
+    expect(gls().isConfigured({ user: 'a', pass: 'b', clientNumber: 1, senderName: 'T', senderStreet: 'U 1', senderPostalCode: '1000', senderCity: 'L' })).toBe(true)
+
+    const ep = out.endpoints.find((e: any) => e.path === '/shipping/address-search')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: URL) => {
+      asked.push(url.searchParams.get('filter')!)
+      const row = (street: string, hs: number, pc: number, city: string) => ({ properties: { ULICA_NAZIV: street, NASELJE_NAZIV: city, HS_STEVILKA: hs, POSTNI_OKOLIS_SIFRA: pc, POSTNI_OKOLIS_NAZIV: city, E: 457926, N: 107195, EID_HISNA_STEVILKA: `${street}${hs}` } })
+      return new Response(JSON.stringify({ features: [row('Celovška cesta', 1, 1000, 'Ljubljana'), row('Celovška cesta', 3, 1000, 'Ljubljana'), row('Celovška cesta', 492, 1210, 'Ljubljana - Šentvid'), row('Celovška ulica', 2, 2000, 'Maribor')] }))
+    })
+    const call = async (user: any, q: string) => {
+      const res: Response = await ep.handler({ user, payload: { collections: { orders: { config: out.collections[0] } } }, url: `http://x/api/shipping/address-search?q=${encodeURIComponent(q)}` })
+      return { status: res.status, body: await res.json() }
+    }
+    expect((await call(null, 'Celovška')).status).toBe(403)
+    const r = await call({ id: 1 }, 'Celovška')
+    expect(r.body.results.map((x: any) => x.label)).toEqual(['Celovška cesta, 1000 Ljubljana', 'Celovška cesta, 1210 Ljubljana - Šentvid', 'Celovška ulica, 2000 Maribor'])
+    expect(r.body.attribution).toContain('Register naslovov')
+    await call({ id: 1 }, 'Celovška')
+    expect(asked).toHaveLength(1)
+    expect((await call({ id: 1 }, 'Ce')).body.results).toEqual([])
+    vi.unstubAllGlobals()
   })
 })
 

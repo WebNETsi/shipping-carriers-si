@@ -1,5 +1,5 @@
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
-import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, P as PickupPoint } from '../../types-tLy4V0MA.js';
+import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, P as PickupPoint } from '../../types-CHkUOpgg.js';
 
 /**
  * GLS Slovenia / Croatia — MyGLS API (JSON over HTTPS).

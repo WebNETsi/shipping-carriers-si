@@ -25,6 +25,8 @@ export { decryptSecret, encryptSecret, isEncrypted, SECRET_MASK } from './secret
 export { brandFromSettings, generalSettings, loadSettings, resolveCarriers, settingsGlobal } from './settings'
 export {
   completeGroup,
+  addressSearchField,
+  choiceField,
   hasField,
   PANEL_COMPONENT,
   shippingFields,

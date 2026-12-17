@@ -85,6 +85,114 @@ const stored = (g: Doc | null | undefined) => {
   }
 }
 
+/** What the tracking e-mail is built from, for an order (or, in a preview, with sample values where the order has none). */
+export async function trackingEmailContext(o: ResolvedOptions, req: PayloadRequest, order: Doc, saved: Doc, preview: boolean, localeOverride?: string | null): Promise<TrackingEmailContext> {
+  const F = o.fields
+  const e = o.email ?? {}
+  const s = stored(order[F.group])
+  const carrier = o.carriers.find((c) => c.id === s.carrier) ?? (preview ? o.carriers[0] : undefined)
+  const number = String(order[F.trackingNumber] || '') || (preview ? 'CE123456789SI' : '')
+  const locale = String(localeOverride || e.locale?.({ order, req }) || order.locale || 'sl')
+  const base = typeof e.brand === 'function' ? await e.brand({ order, req, locale }) : e.brand
+  return {
+    order,
+    req,
+    carrier,
+    carrierName: carrier?.name ?? '',
+    trackingNumber: number,
+    trackingUrl: String(order[F.trackingUrl] || ''),
+    locale,
+    brand: brandFromSettings(saved, base),
+    codAmount: Number(order[F.group]?.codAmount) || 0,
+    orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
+    preview,
+  }
+}
+
+/** The shop's own template when it has one (`email.render`), else the built-in one. */
+export async function renderTrackingEmail(o: ResolvedOptions, ctx: TrackingEmailContext): Promise<{ subject: string; html: string; text?: string }> {
+  return o.email?.render
+    ? await o.email.render(ctx)
+    : buildTrackingEmail({
+        brand: ctx.brand,
+        carrier: ctx.carrierName || '—',
+        trackingNumber: ctx.trackingNumber,
+        trackingUrl: ctx.trackingUrl,
+        orderNumber: ctx.orderNumber,
+        locale: ctx.locale,
+        codAmount: ctx.codAmount,
+        texts: o.email?.texts,
+      })
+}
+
+/** Fields of the E-pošta tab the preview may take from the unsaved form. */
+const EMAIL_FORM_FIELDS = ['brandName', 'siteUrl', 'logoUrl', 'logoWidth', 'supportEmail', 'fontFamily', 'primaryColor', 'onPrimaryColor', 'headerColor', 'onHeaderColor', 'textColor', 'mutedColor', 'backgroundColor', 'cardColor', 'borderColor', 'radius', 'footer', 'from', 'replyTo', 'bcc']
+
+/**
+ * POST /api/shipping/email-preview — the tracking e-mail as it would be sent,
+ * for the preview on the settings screen. Body: `{ email?: {…}, locale? }`,
+ * where `email` holds the E-pošta tab as it stands in the form (unsaved values
+ * included). Rendered through the same code as a real send, with the newest
+ * order as sample data (made-up values when there is none). Staff only.
+ */
+export function emailPreviewEndpoint(o: ResolvedOptions, staff: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): Endpoint {
+  return {
+    path: '/shipping/email-preview',
+    method: 'post',
+    handler: async (req) => {
+      const l = localeOf(req, o.locale)
+      if (!req.user || !(await staff({ req }))) return fail(msg(l, 'forbidden'), 403)
+      const body = await readBody(req)
+      const form = body.email && typeof body.email === 'object' ? (body.email as Doc) : {}
+      const saved = await loadSettings(o, req)
+      const email: Doc = { ...(saved.email ?? {}) }
+      for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === 'string' ? form[k].slice(0, 2000) : typeof form[k] === 'number' ? form[k] : null
+      const merged = { ...saved, email }
+
+      const F = o.fields
+      let order: Doc | null = null
+      try {
+        const newest = (where?: Doc) => req.payload.find({ collection: o.collection as any, limit: 1, depth: 0, sort: '-createdAt', overrideAccess: false, req, ...(where ? { where: where as any } : {}) })
+        order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: '' } }] })).docs[0] ?? (await newest()).docs[0] ?? null
+      } catch {
+        order = null
+      }
+      const sample = !order
+      if (!order) order = { id: 1024, email: 'kupec@example.com', locale: o.locale }
+
+      const wanted = typeof body.locale === 'string' && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null
+      try {
+        const ctx = await trackingEmailContext(o, req, order, merged, true, wanted)
+        if (!ctx.trackingUrl) {
+          // A link for the button, so the preview shows it: the carrier's own when it can be built, else a placeholder.
+          try {
+            const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id)
+            ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || ''
+          } catch {
+            /* fall through to the placeholder */
+          }
+          if (!ctx.trackingUrl) ctx.trackingUrl = 'https://example.com/sledenje'
+        }
+        const mail = await renderTrackingEmail(o, ctx)
+        const headers = mailHeaders(merged, o.email)
+        return json({
+          subject: mail.subject,
+          html: mail.html,
+          locale: ctx.locale,
+          from: (headers as Doc).from ?? null,
+          replyTo: (headers as Doc).replyTo ?? null,
+          // With the shop's own template the look fields only matter if that template reads them.
+          customTemplate: Boolean(o.email?.render),
+          sample,
+          orderNumber: sample ? null : ctx.orderNumber,
+        })
+      } catch (err) {
+        return fail((err as Error)?.message ?? String(err), 500)
+      }
+    },
+  }
+}
+
 export function createEndpoints(o: ResolvedOptions): Endpoint[] {
   const F = o.fields
 
@@ -548,41 +656,8 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
   ]
 
   /** Everything a template needs for this order. */
-  const emailContext = async (req: PayloadRequest, order: Doc, saved: Doc, preview: boolean, localeOverride?: string | null): Promise<TrackingEmailContext> => {
-    const e = o.email ?? {}
-    const s = stored(order[F.group])
-    const carrier = o.carriers.find((c) => c.id === s.carrier) ?? (preview ? o.carriers[0] : undefined)
-    const number = String(order[F.trackingNumber] || '') || (preview ? 'CE123456789SI' : '')
-    const locale = String(localeOverride || e.locale?.({ order, req }) || order.locale || 'sl')
-    const base = typeof e.brand === 'function' ? await e.brand({ order, req, locale }) : e.brand
-    return {
-      order,
-      req,
-      carrier,
-      carrierName: carrier?.name ?? '',
-      trackingNumber: number,
-      trackingUrl: String(order[F.trackingUrl] || ''),
-      locale,
-      brand: brandFromSettings(saved, base),
-      codAmount: Number(order[F.group]?.codAmount) || 0,
-      orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
-      preview,
-    }
-  }
-
-  const renderEmail = async (ctx: TrackingEmailContext) =>
-    o.email?.render
-      ? await o.email.render(ctx)
-      : buildTrackingEmail({
-          brand: ctx.brand,
-          carrier: ctx.carrierName || '—',
-          trackingNumber: ctx.trackingNumber,
-          trackingUrl: ctx.trackingUrl,
-          orderNumber: ctx.orderNumber,
-          locale: ctx.locale,
-          codAmount: ctx.codAmount,
-          texts: o.email?.texts,
-        })
+  const emailContext = (req: PayloadRequest, order: Doc, saved: Doc, preview: boolean, localeOverride?: string | null) => trackingEmailContext(o, req, order, saved, preview, localeOverride)
+  const renderEmail = (ctx: TrackingEmailContext) => renderTrackingEmail(o, ctx)
 
   if (o.email && !o.sendTracking) {
     endpoints.push({

@@ -1,5 +1,5 @@
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
-import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } from '../../types-tLy4V0MA.js';
+import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } from '../../types-CHkUOpgg.js';
 
 /**
  * Express One Slovenia — Client API v1 (https://api.expressone.si/doc/clientapi,

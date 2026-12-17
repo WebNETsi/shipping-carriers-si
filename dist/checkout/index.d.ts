@@ -1,4 +1,4 @@
-import { C as Carrier, P as PickupPoint } from '../types-tLy4V0MA.js';
+import { C as Carrier, P as PickupPoint } from '../types-CHkUOpgg.js';
 
 /**
  * Delivery options and prices for a cart.
@@ -201,6 +201,12 @@ type GeocodeOptions = {
     limit?: number;
     timeoutMs?: number;
     url?: string;
+    /**
+     * For a search box that suggests as you type: without a house number, return
+     * several streets / settlements that start with the text (instead of one
+     * place inside the area).
+     */
+    suggest?: boolean;
 };
 /**
  * Finds a Slovenian address and returns its coordinates. With a house number

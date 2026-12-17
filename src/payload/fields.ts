@@ -4,6 +4,69 @@ import type { ShippingFieldNames, ShippingPanelOptions } from './types'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const PANEL_COMPONENT = '@webnet/shipping-carriers/payload/client#ShippingPanel'
+export const SELECT_COMPONENT = '@webnet/shipping-carriers/payload/client#SettingSelect'
+export const ADDRESS_COMPONENT = '@webnet/shipping-carriers/payload/client#AddressSearch'
+export const EMAIL_PREVIEW_COMPONENT = '@webnet/shipping-carriers/payload/client#EmailPreview'
+
+type L = string | { sl: string; en: string }
+export type ChoiceOption = { label: L; value: string }
+
+/**
+ * A text field entered through a dropdown. Stored as plain text (no Postgres
+ * enum, so a new option never needs a schema change), validated against the
+ * options on save.
+ */
+export function choiceField(args: { name: string; label: L; options: ChoiceOption[]; description?: L; placeholder?: L; multiple?: boolean; width?: string; required?: boolean; index?: boolean; allowOther?: boolean }): Field {
+  const values = args.options.map((o) => o.value)
+  const list = (v: unknown) => (args.multiple ? String(v ?? '').split(/[\s,;]+/).filter(Boolean) : [String(v)])
+  return {
+    name: args.name,
+    type: 'text',
+    label: args.label,
+    ...(args.required ? { required: true } : {}),
+    ...(args.index ? { index: true } : {}),
+    admin: {
+      ...(args.description ? { description: args.description } : {}),
+      ...(args.width ? { width: args.width } : {}),
+      components: { Field: { path: SELECT_COMPONENT, clientProps: { options: args.options, multiple: Boolean(args.multiple), placeholder: args.placeholder } } },
+    },
+    validate: (v: unknown) => {
+      if (v == null || v === '') return args.required ? 'To polje je obvezno. / This field is required.' : true
+      if (args.allowOther) return true
+      const bad = list(v).filter((x) => !values.includes(x))
+      return bad.length ? `Dovoljene vrednosti / allowed values: ${values.join(', ')}` : true
+    },
+  } as Field
+}
+
+/** A search box that finds a Slovenian address (GURS) and fills the street / postal code / city fields next to it. */
+export const addressSearchField = (name = 'addressSearch', targets?: { street?: string; postalCode?: string; city?: string }): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } }) as Field
+
+export const EMAIL_NOTICE_COMPONENT = '@webnet/shipping-carriers/payload/client#EmailTemplateNotice'
+
+/**
+ * A notice at the top of the E-pošta tab when the project's code decides the
+ * e-mail: 'template' = own template (`email.render`), 'sending' = the project
+ * sends the e-mail itself (`sendTracking`).
+ */
+export const emailNoticeField = (kind: 'template' | 'sending', name = 'emailNotice'): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: EMAIL_NOTICE_COMPONENT, clientProps: { kind } } } } }) as Field
+
+/** The live preview on the E-pošta tab. `group` is the tab's field name. */
+export const emailPreviewField = (name = 'emailPreview', group = 'email'): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: EMAIL_PREVIEW_COMPONENT, clientProps: { group } } } } }) as Field
+
+/** Countries offered in the zone picker — the shop's usual destinations first. `*` = every other country. */
+export const COUNTRY_OPTIONS: ChoiceOption[] = [
+  ['SI', 'Slovenija', 'Slovenia'], ['HR', 'Hrvaška', 'Croatia'], ['AT', 'Avstrija', 'Austria'], ['IT', 'Italija', 'Italy'], ['HU', 'Madžarska', 'Hungary'], ['DE', 'Nemčija', 'Germany'],
+  ['RS', 'Srbija', 'Serbia'], ['BA', 'Bosna in Hercegovina', 'Bosnia and Herzegovina'], ['MK', 'Severna Makedonija', 'North Macedonia'], ['ME', 'Črna gora', 'Montenegro'],
+  ['BE', 'Belgija', 'Belgium'], ['BG', 'Bolgarija', 'Bulgaria'], ['CZ', 'Češka', 'Czechia'], ['DK', 'Danska', 'Denmark'], ['EE', 'Estonija', 'Estonia'], ['FI', 'Finska', 'Finland'],
+  ['FR', 'Francija', 'France'], ['GR', 'Grčija', 'Greece'], ['IE', 'Irska', 'Ireland'], ['LV', 'Latvija', 'Latvia'], ['LT', 'Litva', 'Lithuania'], ['LU', 'Luksemburg', 'Luxembourg'],
+  ['NL', 'Nizozemska', 'Netherlands'], ['PL', 'Poljska', 'Poland'], ['PT', 'Portugalska', 'Portugal'], ['RO', 'Romunija', 'Romania'], ['SK', 'Slovaška', 'Slovakia'], ['ES', 'Španija', 'Spain'],
+  ['SE', 'Švedska', 'Sweden'], ['CH', 'Švica', 'Switzerland'], ['GB', 'Združeno kraljestvo', 'United Kingdom'],
+].map(([value, sl, en]) => ({ value, label: { sl: `${sl} (${value})`, en: `${en} (${value})` } }))
+COUNTRY_OPTIONS.push({ value: '*', label: { sl: 'Vse ostale države (*)', en: 'Every other country (*)' } })
 
 const dt = { date: { pickerAppearance: 'dayAndTime' as const } }
 

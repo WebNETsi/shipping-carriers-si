@@ -2,6 +2,7 @@
 function settingsFromEnv(carrier, env = process.env) {
   const out = {};
   for (const f of carrier.settings) {
+    if (f.type === "addressSearch") continue;
     const raw = f.env ? env[f.env] : void 0;
     if (raw == null || raw === "") {
       if (f.default !== void 0) out[f.name] = f.default;

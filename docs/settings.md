@@ -8,11 +8,13 @@ The plugin adds a Payload **global** — *Nastavitve dostave* / *Shipping settin
 |---|---|
 | **Splošno** (General) | Default carrier · label format (a5 / a6 / a4) · margin around the label · sender address (used when ordering a courier pickup) |
 | **One tab per carrier** | "Use this carrier" switch + that carrier's settings — see [carriers.md](carriers.md) — and its checkout price lists (door, pickup point) — see [checkout.md](checkout.md) |
-| **E-pošta** (E-mail) | Brand name, shop URL, logo URL and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC |
+| **E-pošta** (E-mail) | Brand name, shop URL, logo URL and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC · a live preview of the tracking e-mail |
 
 The tabs are built from the `carriers` you pass to the plugin: a project with only `posta()` has only the Pošta tab.
 
-Choices (environment, label format, default carrier, …) are plain text fields with the allowed values listed under them and checked on save. That is deliberate: Payload turns a select field into a Postgres enum, and adding a carrier later would then need an enum migration.
+Choices (environment, label format, default carrier, zone countries, …) are entered through dropdowns but stored as plain text and checked on save. That is deliberate: Payload turns a select field into a Postgres enum, and adding a carrier later would then need an enum migration.
+
+The sender address (and GLS's sender address) has an address search above it, backed by the Slovenian Register of Addresses (GURS): pick a result and street, postal code and city are filled in.
 
 ## Order of precedence
 
@@ -28,6 +30,14 @@ So an existing project keeps working from `.env`, and each field entered on the 
 A carrier is offered on the order screen when its switch is on and its required settings are present from any of the sources.
 
 E-mail branding works the same way: values on the screen are laid over `email.brand` from code.
+
+## E-mail preview
+
+The E-pošta tab shows the tracking e-mail as it will be sent. It redraws when a field changes, before saving, and can be switched between the six languages and between desktop and phone width. On a wide screen it sits beside the fields.
+
+- It is rendered by the same code as a real send (`POST /api/shipping/email-preview`, staff only), with the newest order as sample data. Nothing is sent or saved.
+- A project with its own template (`email.render`) sees that template in the preview, and a notice at the top of the tab says that the look fields only matter if the template reads `ctx.brand`. From / Reply-To / BCC always apply.
+- A project that sends the e-mail itself (`sendTracking`) gets no preview, and a notice saying the tab is not used.
 
 ## Who can open it
 

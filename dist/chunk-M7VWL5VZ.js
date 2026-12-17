@@ -150,33 +150,34 @@ function buildTrackingEmail(input) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>${esc(subject)}</title>
+<style>@media (max-width:480px){.wps-x{padding-left:16px!important;padding-right:16px!important}.wps-o{padding-left:8px!important;padding-right:8px!important}}</style>
 </head>
 <body style="margin:0;padding:0;background:${bg};font-family:${font};color:${text};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(fill(t.preheader))}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg}">
-<tr><td align="center" style="padding:24px 12px">
+<tr><td class="wps-o" align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${card};border:1px solid ${border};border-radius:${radius}px;overflow:hidden">
-<tr><td align="center" style="padding:24px 28px;background:${header};border-bottom:1px solid ${border}">${site ? `<a href="${esc(site)}" style="text-decoration:none">${brandMark}</a>` : brandMark}</td></tr>
-<tr><td style="padding:28px 28px 8px;font-family:${font}">
+<tr><td class="wps-x" align="center" style="padding:24px 28px;background:${header};border-bottom:1px solid ${border}">${site ? `<a href="${esc(site)}" style="text-decoration:none">${brandMark}</a>` : brandMark}</td></tr>
+<tr><td class="wps-x" style="padding:28px 28px 8px;font-family:${font}">
 <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${primary};color:${onPrimary};font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">${esc(t.badge)}</span>
 <h1 style="margin:16px 0 12px;font-size:24px;line-height:1.25;color:${text}">${esc(fill(t.heading))}</h1>
 <p style="margin:0 0 8px;font-size:15px;line-height:1.6">${esc(fill(t.hello))}</p>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.6">${esc(fill(t.intro))}</p>
 </td></tr>
-<tr><td style="padding:0 28px">
+<tr><td class="wps-x" style="padding:0 28px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${border};border-radius:${Math.min(radius, 8)}px">
 ${rows.map(
     ([label, value, strong], i) => `<tr><td style="padding:12px 16px;font-size:13px;color:${muted};font-family:${font}${i ? `;border-top:1px solid ${border}` : ""}">${esc(label)}</td><td align="right" style="padding:12px 16px;font-family:${font};font-size:${strong ? 17 : 15}px;font-weight:${strong ? 700 : 600};color:${strong ? primary : text}${i ? `;border-top:1px solid ${border}` : ""}">${esc(value)}</td></tr>`
   ).join("\n")}
 </table>
 </td></tr>
-${link ? `<tr><td align="center" style="padding:24px 28px 8px">
+${link ? `<tr><td class="wps-x" align="center" style="padding:24px 28px 8px">
 <a href="${esc(link)}" style="display:inline-block;padding:14px 28px;border-radius:${radius}px;background:${primary};color:${onPrimary};font-family:${font};font-size:16px;font-weight:700;text-decoration:none">${esc(t.button)}</a>
 </td></tr>` : ""}
-<tr><td style="padding:12px 28px 28px;font-family:${font}">
+<tr><td class="wps-x" style="padding:12px 28px 28px;font-family:${font}">
 ${notes.map((n) => `<p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:${text}">${esc(n)}</p>`).join("\n")}
 </td></tr>
-<tr><td align="center" style="padding:18px 28px;border-top:1px solid ${border};font-family:${font};font-size:12px;line-height:1.6;color:${muted}">
+<tr><td class="wps-x" align="center" style="padding:18px 28px;border-top:1px solid ${border};font-family:${font};font-size:12px;line-height:1.6;color:${muted}">
 ${site ? `<a href="${esc(site)}" style="color:${muted};text-decoration:underline">${esc(brand.name)}</a>` : esc(brand.name)}${footerLines.map((l) => `<br>${esc(l)}`).join("")}
 </td></tr>
 </table>

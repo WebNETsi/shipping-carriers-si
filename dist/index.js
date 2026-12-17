@@ -5,7 +5,7 @@ import {
   fileLabelStore,
   memoryLabelStore,
   trackingEmailLocale
-} from "./chunk-EL6E4ACK.js";
+} from "./chunk-M7VWL5VZ.js";
 import {
   LABEL_FORMATS,
   convertLabel,
@@ -22,7 +22,7 @@ import {
   phoneNational,
   settingsFromEnv,
   splitStreet
-} from "./chunk-UO4U7OTJ.js";
+} from "./chunk-VUCOMWQH.js";
 import {
   ShippingError,
   ShippingValidationError

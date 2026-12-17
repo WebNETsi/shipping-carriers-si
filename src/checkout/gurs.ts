@@ -111,7 +111,18 @@ function toAddress(props: any, exact: boolean, askedFor = ''): GeocodedAddress |
   }
 }
 
-export type GeocodeOptions = { fetch?: typeof fetch; limit?: number; timeoutMs?: number; url?: string }
+export type GeocodeOptions = {
+  fetch?: typeof fetch
+  limit?: number
+  timeoutMs?: number
+  url?: string
+  /**
+   * For a search box that suggests as you type: without a house number, return
+   * several streets / settlements that start with the text (instead of one
+   * place inside the area).
+   */
+  suggest?: boolean
+}
 
 /**
  * Finds a Slovenian address and returns its coordinates. With a house number
@@ -149,6 +160,9 @@ export async function geocodeGurs(query: string, opts: GeocodeOptions = {}): Pro
     const want = parsed.name.toLowerCase()
     const whole = (f: any) => [f?.properties?.ULICA_NAZIV, f?.properties?.NASELJE_NAZIV].some((v) => String(v ?? '').toLowerCase() === want)
     features = [...features.filter(whole), ...features.filter((f) => !whole(f))]
+  } else if (opts.suggest && parsed.name) {
+    // Suggestions: streets and settlements starting with the text. One row per house comes back, so read a batch and fold it.
+    features = await ask(gursFilter(parsed)!, 120)
   } else {
     // A town or postal area by its whole name first ("Kranj" is not "Kranjska Gora"); a prefix only if that finds nothing.
     features = parsed.name ? await ask(gursFilter(parsed, { wholeName: true })!, 1) : []
@@ -159,8 +173,10 @@ export async function geocodeGurs(query: string, opts: GeocodeOptions = {}): Pro
   const out: GeocodedAddress[] = []
   for (const f of features) {
     const a = toAddress(f?.properties, exact, parsed.name)
+    // A suggestion names the street (or the settlement, where there are no streets) and its postal area.
+    if (a && opts.suggest && !exact) a.label = `${a.street}, ${a.postalCode} ${a.city}`.trim()
     if (!a) continue
-    const key = exact ? String(f.properties.EID_HISNA_STEVILKA ?? a.label) : a.label
+    const key = exact ? String(f.properties.EID_HISNA_STEVILKA ?? a.label) : opts.suggest ? `${a.street}|${a.postalCode}` : a.label
     if (seen.has(key)) continue
     seen.add(key)
     out.push(a)

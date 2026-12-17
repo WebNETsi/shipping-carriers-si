@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 — 2026-12-17
+
+Settings screen:
+- Choices are dropdowns now (default carrier, label format, environment, country, zone countries, …). They are still stored as text, so no Postgres enums and no schema change when an option is added.
+- Address search (GURS Register naslovov) above the sender address and GLS's sender address: pick a result and street, postal code and city are filled in. New staff-only endpoint `GET /api/shipping/address-search`.
+- Live preview of the tracking e-mail on the E-pošta tab: redraws as the fields change (before saving), language and desktop / phone switch, beside the fields on a wide screen. Rendered by the same code as a real send, so a project with its own template (`email.render`) sees that template. New staff-only endpoint `POST /api/shipping/email-preview`.
+- A notice at the top of the E-pošta tab when the project's code decides the e-mail (own template via `email.render`, or own sending via `sendTracking`), saying which fields still apply.
+- Built-in tracking e-mail: narrower side padding on phones, so a long tracking number no longer pushes the card past the screen edge.
+- After upgrading: `payload generate:importmap` (four new admin components).
+
 ## 0.1.1 — 2026-12-17
 
 For projects coming from `@webnet/posta-slovenije`:

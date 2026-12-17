@@ -257,6 +257,8 @@ async function geocodeGurs(query, opts = {}) {
     const want = parsed.name.toLowerCase();
     const whole = (f) => [f?.properties?.ULICA_NAZIV, f?.properties?.NASELJE_NAZIV].some((v) => String(v ?? "").toLowerCase() === want);
     features = [...features.filter(whole), ...features.filter((f) => !whole(f))];
+  } else if (opts.suggest && parsed.name) {
+    features = await ask(gursFilter(parsed), 120);
   } else {
     features = parsed.name ? await ask(gursFilter(parsed, { wholeName: true }), 1) : [];
     if (!features.length) features = await ask(gursFilter(parsed), 1);
@@ -265,8 +267,9 @@ async function geocodeGurs(query, opts = {}) {
   const out = [];
   for (const f of features) {
     const a = toAddress(f?.properties, exact, parsed.name);
+    if (a && opts.suggest && !exact) a.label = `${a.street}, ${a.postalCode} ${a.city}`.trim();
     if (!a) continue;
-    const key = exact ? String(f.properties.EID_HISNA_STEVILKA ?? a.label) : a.label;
+    const key = exact ? String(f.properties.EID_HISNA_STEVILKA ?? a.label) : opts.suggest ? `${a.street}|${a.postalCode}` : a.label;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(a);

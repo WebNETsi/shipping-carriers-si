@@ -140,7 +140,9 @@ export type CarrierCapabilities = {
 export type SettingField = {
   name: string
   label: { sl: string; en: string }
-  type: 'text' | 'secret' | 'number' | 'checkbox' | 'select'
+  /** `addressSearch` is not a setting: it is a search box on the settings screen that fills the fields named in `targets`. */
+  type: 'text' | 'secret' | 'number' | 'checkbox' | 'select' | 'addressSearch'
+  targets?: { street?: string; postalCode?: string; city?: string }
   options?: { label: string; value: string }[]
   /** Environment variable that supplies it when the settings screen is empty. */
   env?: string
@@ -195,6 +197,7 @@ export type Carrier = {
 export function settingsFromEnv(carrier: Pick<Carrier, 'settings'>, env: Record<string, string | undefined> = process.env): CarrierSettings {
   const out: CarrierSettings = {}
   for (const f of carrier.settings) {
+    if (f.type === 'addressSearch') continue
     const raw = f.env ? env[f.env] : undefined
     if (raw == null || raw === '') {
       if (f.default !== undefined) out[f.name] = f.default

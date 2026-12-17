@@ -839,4 +839,6 @@ export function ShippingPanel({ className, styles }: ShippingPanelProps = {}) {
   )
 }
 
+export { AddressSearch, EmailPreview, EmailTemplateNotice, SettingSelect, type AddressSearchProps, type EmailPreviewProps, type EmailTemplateNoticeProps, type SettingSelectProps } from './settingsFields'
+
 export default ShippingPanel

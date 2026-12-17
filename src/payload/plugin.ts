@@ -1,6 +1,6 @@
 import type { CollectionConfig, Config, Field, PayloadRequest, Plugin } from 'payload'
-import { checkoutEndpoints, CUSTOM_KEY, deliveryField, pickupPointsCollection } from './checkout'
-import { collectionAllows, createEndpoints } from './endpoints'
+import { addressSearchEndpoint, checkoutEndpoints, CUSTOM_KEY, deliveryField, pickupPointsCollection } from './checkout'
+import { collectionAllows, createEndpoints, emailPreviewEndpoint } from './endpoints'
 import { completeGroup, groupFieldType, hasField, shippingGroupField, shippingPanelField, trackingEmailSentAtField, trackingNumberField, trackingUrlField } from './fields'
 import { resolveOptions } from './resolve'
 import { settingsGlobal } from './settings'
@@ -43,7 +43,7 @@ export const shippingPlugin =
     return {
       ...incoming,
       custom: { ...(incoming.custom ?? {}), [CUSTOM_KEY]: o },
-      endpoints: o.checkout ? [...(incoming.endpoints ?? []), ...checkoutEndpoints(o, settingsAccess)] : incoming.endpoints,
+      endpoints: [...(incoming.endpoints ?? []), ...(o.settings ? [addressSearchEndpoint(settingsAccess), ...(o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess)])] : []), ...(o.checkout ? checkoutEndpoints(o, settingsAccess) : [])],
       globals: o.settings ? [...(incoming.globals ?? []), settingsGlobal(o, settingsAccess)] : incoming.globals,
       collections: [...collections, ...(o.checkout ? [pickupPointsCollection(o, settingsAccess)] : [])].map((c): CollectionConfig => {
         if (c.slug !== o.collection) return c

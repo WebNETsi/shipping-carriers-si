@@ -28,6 +28,7 @@ var ShippingValidationError = class extends ShippingError {
 function settingsFromEnv(carrier, env = process.env) {
   const out = {};
   for (const f of carrier.settings) {
+    if (f.type === "addressSearch") continue;
     const raw = f.env ? env[f.env] : void 0;
     if (raw == null || raw === "") {
       if (f.default !== void 0) out[f.name] = f.default;
@@ -1001,6 +1002,7 @@ var gls = () => {
       { name: "clientNumber", type: "number", env: "GLS_CLIENT_NUMBER", required: true, label: { sl: "\u0160tevilka stranke (Client Number)", en: "Client number" } },
       { name: "country", type: "select", env: "GLS_COUNTRY", default: "SI", label: { sl: "Dr\u017Eava ra\u010Duna", en: "Account country" }, options: [{ label: "Slovenija (mygls.si)", value: "SI" }, { label: "Hrva\u0161ka (mygls.hr)", value: "HR" }] },
       { name: "senderName", type: "text", env: "GLS_SENDER_NAME", required: true, label: { sl: "Po\u0161iljatelj \u2014 naziv", en: "Sender \u2014 name" }, help: { sl: "Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.", en: "Where GLS collects the parcels. Printed on the label." } },
+      { name: "senderSearch", type: "addressSearch", label: { sl: "Poi\u0161\u010Di naslov po\u0161iljatelja", en: "Find the sender address" }, targets: { street: "senderStreet", postalCode: "senderPostalCode", city: "senderCity" } },
       { name: "senderStreet", type: "text", env: "GLS_SENDER_STREET", required: true, label: { sl: "Po\u0161iljatelj \u2014 ulica in hi\u0161na \u0161tevilka", en: "Sender \u2014 street and house number" } },
       { name: "senderPostalCode", type: "text", env: "GLS_SENDER_POSTAL_CODE", required: true, label: { sl: "Po\u0161iljatelj \u2014 po\u0161tna \u0161tevilka", en: "Sender \u2014 postal code" } },
       { name: "senderCity", type: "text", env: "GLS_SENDER_CITY", required: true, label: { sl: "Po\u0161iljatelj \u2014 kraj", en: "Sender \u2014 city" } },

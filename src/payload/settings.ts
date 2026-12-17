@@ -3,6 +3,7 @@ import { mergeSettings, settingsFromEnv, type Carrier, type CarrierClient, type 
 import { labelFormat } from '../labels'
 import { decryptSecret, encryptionSecret, isEncrypted, RAW_CONTEXT, secretHooks, SECRET_MASK } from './secrets'
 import { ratesFields } from './checkout'
+import { addressSearchField, choiceField, emailNoticeField, emailPreviewField } from './fields'
 import type { Doc, ResolvedOptions } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -17,19 +18,21 @@ import type { Doc, ResolvedOptions } from './types'
  * select is a Postgres enum, and every new option would need a migration.
  */
 
-const allowed = (f: SettingField) => (f.options ?? []).map((o) => o.value)
-
 function settingToField(f: SettingField, slug: string, group: string): Field {
   const description = (l: 'sl' | 'en') =>
     [
       f.help?.[l],
       f.type === 'secret' ? (l === 'sl' ? 'Shranjeno šifrirano in se ne prikaže več. Za zamenjavo vpišite novo vrednost; za odstranitev polje izpraznite.' : 'Stored encrypted and never shown again. Type a new value to replace it; empty the field to remove it.') : '',
-      f.options?.length ? `${l === 'sl' ? 'Dovoljene vrednosti' : 'Allowed values'}: ${f.options.map((o) => `${o.value} = ${o.label}`).join(' · ')}` : '',
       f.env ? `${l === 'sl' ? 'Prazno = spremenljivka okolja' : 'Empty = environment variable'} ${f.env}${f.default !== undefined && f.default !== '' ? ` (${l === 'sl' ? 'privzeto' : 'default'} ${f.default})` : ''}` : '',
     ]
       .filter(Boolean)
       .join(' — ')
   const admin = { description: { sl: description('sl'), en: description('en') } }
+  if (f.type === 'addressSearch') return addressSearchField(f.name, f.targets)
+  if (f.options?.length) {
+    const def = f.options.find((o) => o.value === String(f.default ?? ''))
+    return choiceField({ name: f.name, label: f.label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : undefined })
+  }
   if (f.type === 'number') return { name: f.name, type: 'number', label: f.label, admin }
   if (f.type === 'checkbox') return { name: f.name, type: 'checkbox', label: f.label, admin }
   return {
@@ -38,9 +41,6 @@ function settingToField(f: SettingField, slug: string, group: string): Field {
     label: f.label,
     admin: { ...admin, ...(f.type === 'secret' ? { autoComplete: 'off' } : {}) },
     ...(f.type === 'secret' ? { hooks: secretHooks(slug, group, f.name) } : {}),
-    ...(f.options?.length
-      ? { validate: (v: unknown) => v == null || v === '' || allowed(f).includes(String(v)) || `Dovoljene vrednosti / allowed values: ${allowed(f).join(', ')}` }
-      : {}),
   } as Field
 }
 
@@ -66,23 +66,27 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
             name: 'general',
             label: { sl: 'Splošno', en: 'General' },
             fields: [
-              {
+              choiceField({
                 name: 'defaultCarrier',
-                type: 'text',
                 label: { sl: 'Privzeti prevoznik', en: 'Default carrier' },
-                admin: { description: { sl: `Dovoljene vrednosti: ${ids.join(', ')}. Prazno = prvi nastavljeni.`, en: `Allowed values: ${ids.join(', ')}. Empty = the first configured one.` } },
-                validate: (v: unknown) => v == null || v === '' || ids.includes(String(v)) || `Dovoljene vrednosti / allowed values: ${ids.join(', ')}`,
-              } as Field,
+                options: o.carriers.map((c) => ({ label: c.name, value: c.id })),
+                description: { sl: 'Izbran je vnaprej, ko odprete naročilo. Prazno = prvi nastavljeni.', en: 'Preselected when you open an order. Empty = the first configured one.' },
+                placeholder: { sl: 'Prvi nastavljeni prevoznik', en: 'The first configured carrier' },
+              }),
               {
                 type: 'row',
                 fields: [
-                  {
+                  choiceField({
                     name: 'labelFormat',
-                    type: 'text',
                     label: { sl: 'Format nalepke', en: 'Label format' },
-                    admin: { width: '50%', description: { sl: 'a5 (nalepke na pol A4, privzeto), a6 ali a4 (štiri na list).', en: 'a5 (half-A4 stickers, default), a6 or a4 (four per sheet).' } },
-                    validate: (v: unknown) => v == null || v === '' || ['a5', 'a6', 'a4'].includes(String(v)) || 'a5, a6, a4',
-                  } as Field,
+                    width: '50%',
+                    options: [
+                      { value: 'a5', label: { sl: 'A5 — nalepke na pol lista A4', en: 'A5 — half-A4 stickers' } },
+                      { value: 'a6', label: { sl: 'A6 — termalni tiskalnik', en: 'A6 — thermal printer' } },
+                      { value: 'a4', label: { sl: 'A4 — štiri nalepke na list', en: 'A4 — four labels per sheet' } },
+                    ],
+                    placeholder: { sl: 'Privzeto: A5', en: 'Default: A5' },
+                  }),
                   { name: 'labelMarginMm', type: 'number', label: { sl: 'Rob okoli nalepke (mm)', en: 'Margin around the label (mm)' }, admin: { width: '50%', description: { sl: 'Privzeto 3.', en: 'Default 3.' } } },
                 ],
               },
@@ -92,6 +96,7 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
                 label: { sl: 'Naslov pošiljatelja (za naročilo prevzema)', en: 'Sender address (for pickup orders)' },
                 fields: [
                   { type: 'row', fields: [text('name', 'Naziv', 'Name'), text('contact', 'Kontaktna oseba', 'Contact person')] },
+                  addressSearchField(),
                   { type: 'row', fields: [text('street', 'Ulica in hišna številka', 'Street and number'), text('postalCode', 'Poštna številka', 'Postal code'), text('city', 'Kraj', 'City')] },
                   text('phone', 'Telefon', 'Phone'),
                 ],
@@ -112,6 +117,8 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
             label: { sl: 'E-pošta', en: 'E-mail' },
             description: { sl: 'Videz e-pošte s številko za sledenje. Prazna polja uporabijo vrednosti iz kode.', en: 'Look of the tracking e-mail. Empty fields use the values from code.' },
             fields: [
+              // Say so up front when the project's code, not this tab, decides how the e-mail looks.
+              ...(o.sendTracking ? [emailNoticeField('sending')] : o.email?.render ? [emailNoticeField('template')] : []),
               { type: 'row', fields: [text('brandName', 'Ime trgovine', 'Shop name'), text('siteUrl', 'Naslov trgovine (URL)', 'Shop URL')] },
               {
                 type: 'row',
@@ -143,6 +150,8 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
               { name: 'radius', type: 'number', label: { sl: 'Zaobljenost vogalov (px)', en: 'Corner radius (px)' } },
               { name: 'footer', type: 'textarea', label: { sl: 'Noga (vsaka vrstica posebej)', en: 'Footer (one line each)' } },
               { type: 'row', fields: [text('from', 'Pošiljatelj (From)', 'From'), text('replyTo', 'Odgovor na (Reply-To)', 'Reply-To'), text('bcc', 'Skrita kopija (Bcc)', 'Bcc')] },
+              // A shop that sends the e-mail itself (sendTracking) has nothing here to preview.
+              ...(o.sendTracking ? [] : [emailPreviewField()]),
             ],
           },
         ],

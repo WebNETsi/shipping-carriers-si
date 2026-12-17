@@ -1,7 +1,7 @@
 import {
   buildTrackingEmail,
   fileLabelStore
-} from "../chunk-EL6E4ACK.js";
+} from "../chunk-M7VWL5VZ.js";
 import {
   convertLabel,
   labelFormat
@@ -9,7 +9,7 @@ import {
 import {
   mergeSettings,
   settingsFromEnv
-} from "../chunk-UO4U7OTJ.js";
+} from "../chunk-VUCOMWQH.js";
 import {
   GURS_ATTRIBUTION,
   geocodeGurs,
@@ -18,7 +18,7 @@ import {
   quoteOptions,
   searchPoints,
   verifySelection
-} from "../chunk-5KZ7WNTP.js";
+} from "../chunk-HCZLWIUM.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -124,6 +124,186 @@ function secretHooks(slug, group, name) {
   };
 }
 
+// src/payload/fields.ts
+var PANEL_COMPONENT = "@webnet/shipping-carriers/payload/client#ShippingPanel";
+var SELECT_COMPONENT = "@webnet/shipping-carriers/payload/client#SettingSelect";
+var ADDRESS_COMPONENT = "@webnet/shipping-carriers/payload/client#AddressSearch";
+var EMAIL_PREVIEW_COMPONENT = "@webnet/shipping-carriers/payload/client#EmailPreview";
+function choiceField(args) {
+  const values = args.options.map((o) => o.value);
+  const list = (v) => args.multiple ? String(v ?? "").split(/[\s,;]+/).filter(Boolean) : [String(v)];
+  return {
+    name: args.name,
+    type: "text",
+    label: args.label,
+    ...args.required ? { required: true } : {},
+    ...args.index ? { index: true } : {},
+    admin: {
+      ...args.description ? { description: args.description } : {},
+      ...args.width ? { width: args.width } : {},
+      components: { Field: { path: SELECT_COMPONENT, clientProps: { options: args.options, multiple: Boolean(args.multiple), placeholder: args.placeholder } } }
+    },
+    validate: (v) => {
+      if (v == null || v === "") return args.required ? "To polje je obvezno. / This field is required." : true;
+      if (args.allowOther) return true;
+      const bad = list(v).filter((x) => !values.includes(x));
+      return bad.length ? `Dovoljene vrednosti / allowed values: ${values.join(", ")}` : true;
+    }
+  };
+}
+var addressSearchField = (name = "addressSearch", targets) => ({ name, type: "ui", admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } });
+var EMAIL_NOTICE_COMPONENT = "@webnet/shipping-carriers/payload/client#EmailTemplateNotice";
+var emailNoticeField = (kind, name = "emailNotice") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_NOTICE_COMPONENT, clientProps: { kind } } } } });
+var emailPreviewField = (name = "emailPreview", group = "email") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_PREVIEW_COMPONENT, clientProps: { group } } } } });
+var COUNTRY_OPTIONS = [
+  ["SI", "Slovenija", "Slovenia"],
+  ["HR", "Hrva\u0161ka", "Croatia"],
+  ["AT", "Avstrija", "Austria"],
+  ["IT", "Italija", "Italy"],
+  ["HU", "Mad\u017Earska", "Hungary"],
+  ["DE", "Nem\u010Dija", "Germany"],
+  ["RS", "Srbija", "Serbia"],
+  ["BA", "Bosna in Hercegovina", "Bosnia and Herzegovina"],
+  ["MK", "Severna Makedonija", "North Macedonia"],
+  ["ME", "\u010Crna gora", "Montenegro"],
+  ["BE", "Belgija", "Belgium"],
+  ["BG", "Bolgarija", "Bulgaria"],
+  ["CZ", "\u010Ce\u0161ka", "Czechia"],
+  ["DK", "Danska", "Denmark"],
+  ["EE", "Estonija", "Estonia"],
+  ["FI", "Finska", "Finland"],
+  ["FR", "Francija", "France"],
+  ["GR", "Gr\u010Dija", "Greece"],
+  ["IE", "Irska", "Ireland"],
+  ["LV", "Latvija", "Latvia"],
+  ["LT", "Litva", "Lithuania"],
+  ["LU", "Luksemburg", "Luxembourg"],
+  ["NL", "Nizozemska", "Netherlands"],
+  ["PL", "Poljska", "Poland"],
+  ["PT", "Portugalska", "Portugal"],
+  ["RO", "Romunija", "Romania"],
+  ["SK", "Slova\u0161ka", "Slovakia"],
+  ["ES", "\u0160panija", "Spain"],
+  ["SE", "\u0160vedska", "Sweden"],
+  ["CH", "\u0160vica", "Switzerland"],
+  ["GB", "Zdru\u017Eeno kraljestvo", "United Kingdom"]
+].map(([value, sl, en]) => ({ value, label: { sl: `${sl} (${value})`, en: `${en} (${value})` } }));
+COUNTRY_OPTIONS.push({ value: "*", label: { sl: "Vse ostale dr\u017Eave (*)", en: "Every other country (*)" } });
+var dt = { date: { pickerAppearance: "dayAndTime" } };
+var shippingGroupField = (name = "shipping") => ({
+  name,
+  type: "group",
+  label: { sl: "Po\u0161iljka", en: "Shipment" },
+  admin: { readOnly: true },
+  fields: [
+    {
+      type: "row",
+      fields: [
+        { name: "carrier", type: "text", label: { sl: "Prevoznik", en: "Carrier" }, admin: { width: "25%" } },
+        { name: "status", type: "text", label: { sl: "Stanje", en: "State" }, admin: { width: "25%" } },
+        { name: "service", type: "text", label: { sl: "Storitev", en: "Service" }, admin: { width: "25%" } },
+        { name: "test", type: "checkbox", label: { sl: "Testno okolje", en: "Test environment" }, admin: { width: "25%" } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "weightGrams", type: "number", label: { sl: "Masa paketa (g)", en: "Parcel weight (g)" }, admin: { width: "25%" } },
+        { name: "parcels", type: "number", label: { sl: "\u0160t. paketov", en: "Parcels" }, admin: { width: "25%" } },
+        { name: "codAmount", type: "number", label: { sl: "Odkupnina (\u20AC)", en: "COD (\u20AC)" }, admin: { width: "25%" } },
+        { name: "declaredValue", type: "number", label: { sl: "Ozna\u010Dena vrednost (\u20AC)", en: "Declared value (\u20AC)" }, admin: { width: "25%" } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "options", type: "text", label: { sl: "Dodatne storitve", en: "Options" }, admin: { width: "50%" } },
+        { name: "pickupPointId", type: "text", label: { sl: "Prevzemno mesto", en: "Pickup point" }, admin: { width: "50%" } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "ref", type: "text", label: { sl: "Oznaka pri prevozniku", en: "Carrier reference" }, admin: { width: "50%" } },
+        { name: "trackingNumbers", type: "text", label: { sl: "\u0160tevilke paketov", en: "Parcel numbers" }, admin: { width: "50%" } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "submittedAt", type: "date", label: { sl: "Oddano", en: "Submitted" }, admin: { width: "33%", ...dt } },
+        { name: "labelPrintedAt", type: "date", label: { sl: "Nalepka natisnjena", en: "Label printed" }, admin: { width: "33%", ...dt } },
+        { name: "cancelledAt", type: "date", label: { sl: "Preklicano", en: "Cancelled" }, admin: { width: "34%", ...dt } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "processNumber", type: "text", label: { sl: "\u0160t. popisa", en: "Handover list no." }, admin: { width: "50%" } },
+        { name: "cancelledNumber", type: "text", label: { sl: "Preklicana \u0161tevilka", en: "Cancelled number" }, admin: { width: "50%" } }
+      ]
+    },
+    { name: "error", type: "textarea", label: { sl: "Napaka prevoznika", en: "Carrier error" } }
+  ]
+});
+var trackingNumberField = (name = "trackingNumber") => ({ name, type: "text", label: { sl: "\u0160tevilka za sledenje", en: "Tracking number" } });
+var trackingUrlField = (name = "trackingUrl") => ({ name, type: "text", label: { sl: "Povezava za sledenje", en: "Tracking link" } });
+var trackingEmailSentAtField = (name = "trackingEmailSentAt") => ({
+  name,
+  type: "date",
+  label: { sl: "Sledenje poslano kupcu", en: "Tracking emailed" },
+  admin: { readOnly: true, ...dt }
+});
+var shippingFields = (names = {}, opts = {}) => [
+  trackingNumberField(names.trackingNumber),
+  trackingUrlField(names.trackingUrl),
+  ...opts.sendTracking ? [trackingEmailSentAtField(names.trackingEmailSentAt)] : [],
+  shippingGroupField(names.group)
+];
+var shippingPanelField = (name = "shippingPanel", options = {}) => ({
+  name,
+  type: "ui",
+  admin: {
+    components: {
+      Field: options.className || options.styles === false ? { path: PANEL_COMPONENT, clientProps: { className: options.className, styles: options.styles !== false } } : PANEL_COMPONENT
+    }
+  }
+});
+function hasField(fields, name) {
+  for (const f of fields) {
+    if (f.name === name && f.type !== "tabs") return true;
+    if ((f.type === "row" || f.type === "collapsible") && hasField(f.fields ?? [], name)) return true;
+    if (f.type === "tabs") {
+      for (const tab of f.tabs ?? []) {
+        if (tab.name) {
+          if (tab.name === name) return true;
+        } else if (hasField(tab.fields ?? [], name)) return true;
+      }
+    }
+  }
+  return false;
+}
+function groupFieldType(fields, group, name) {
+  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : x.type === "tabs" ? (x.tabs ?? []).flatMap((t) => t.name ? [] : flat(t.fields ?? [])) : [x]);
+  const g = flat(fields).find((f) => f.name === group && f.type === "group");
+  return g ? flat(g.fields ?? []).find((f) => f.name === name)?.type : void 0;
+}
+function completeGroup(fields, name) {
+  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : [x]);
+  const wanted = flat(shippingGroupField(name).fields);
+  const walk = (list) => list.map((f) => {
+    if (f.name === name && f.type === "group") {
+      const have = new Set(flat(f.fields ?? []).map((x) => x.name));
+      const missing = wanted.filter((w) => !have.has(w.name));
+      return missing.length ? { ...f, fields: [...f.fields ?? [], ...missing] } : f;
+    }
+    if (f.type === "row" || f.type === "collapsible") return { ...f, fields: walk(f.fields ?? []) };
+    if (f.type === "tabs") return { ...f, tabs: (f.tabs ?? []).map((t) => t.name ? t : { ...t, fields: walk(t.fields ?? []) }) };
+    return f;
+  });
+  return walk(fields);
+}
+
 // src/payload/checkout.ts
 var L = (sl, en) => ({ sl, en });
 function ratesGroup(name, carrier) {
@@ -157,13 +337,15 @@ function ratesGroup(name, carrier) {
             labels: { singular: L("Obmo\u010Dje", "Zone"), plural: L("Obmo\u010Dja", "Zones") },
             admin: { description: L("Vsako obmo\u010Dje je skupina dr\u017Eav z istim cenikom. Dr\u017Eava brez obmo\u010Dja nima te dostave.", "A zone is a group of countries with one price list. A country in no zone does not get this delivery.") },
             fields: [
-              {
+              choiceField({
                 name: "countries",
-                type: "text",
-                required: true,
                 label: L("Dr\u017Eave", "Countries"),
-                admin: { description: L("Dvo\u010Drkovne oznake, lo\u010Dene z vejico: SI ali HR, AT, IT. Zvezdica (*) pomeni vse ostale dr\u017Eave.", "Two-letter codes separated by commas: SI or HR, AT, IT. An asterisk (*) means every other country.") }
-              },
+                required: true,
+                multiple: true,
+                allowOther: true,
+                options: COUNTRY_OPTIONS,
+                description: L("Izberite eno ali ve\u010D dr\u017Eav z istim cenikom. \xBBVse ostale dr\u017Eave\xAB zajame vse, ki niso v nobenem drugem obmo\u010Dju.", "Pick one or more countries that share this price list. \u201CEvery other country\u201D covers all that are in no other zone.")
+              }),
               {
                 name: "brackets",
                 type: "array",
@@ -251,9 +433,9 @@ function pickupPointsCollection(o, access) {
       {
         type: "row",
         fields: [
-          { name: "carrier", type: "text", required: true, index: true, label: L("Prevoznik", "Carrier"), admin: { width: "25%", description: o.carriers.map((c) => c.id).join(" \xB7 ") } },
+          choiceField({ name: "carrier", label: L("Prevoznik", "Carrier"), required: true, index: true, width: "25%", options: o.carriers.map((c) => ({ label: c.name, value: c.id })) }),
           { name: "code", type: "text", required: true, index: true, label: L("Oznaka pri prevozniku", "Carrier code"), admin: { width: "25%" } },
-          { name: "type", type: "text", label: L("Vrsta", "Type"), admin: { width: "25%", description: "locker \xB7 parcelshop" } },
+          choiceField({ name: "type", label: L("Vrsta", "Type"), width: "25%", allowOther: true, options: [{ value: "locker", label: L("Paketomat", "Parcel locker") }, { value: "parcelshop", label: L("Prevzemno mesto", "Parcel shop") }] }),
           { name: "active", type: "checkbox", defaultValue: true, index: true, label: L("Aktivno", "Active"), admin: { width: "25%" } }
         ]
       },
@@ -469,6 +651,30 @@ function shippingCheckout(payload) {
   instances.set(payload, made);
   return made;
 }
+function addressSearchEndpoint(staff) {
+  const cache = /* @__PURE__ */ new Map();
+  return {
+    path: "/shipping/address-search",
+    method: "get",
+    handler: async (req) => {
+      if (!req.user || !await staff({ req })) return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
+      const q = (new URL(req.url ?? "http://x").searchParams.get("q") ?? "").trim().slice(0, 120);
+      const send = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+      if (q.length < 3) return send({ results: [] });
+      const key = q.toLowerCase();
+      const hit = cache.get(key);
+      if (hit && Date.now() - hit.at < GEOCODE_TTL) return send({ results: hit.results, attribution: GURS_ATTRIBUTION });
+      try {
+        const results = await geocodeGurs(q, { limit: 8, suggest: true });
+        if (cache.size >= 500) cache.delete(cache.keys().next().value);
+        cache.set(key, { at: Date.now(), results });
+        return send({ results, attribution: GURS_ATTRIBUTION });
+      } catch (err) {
+        return send({ error: err.message, results: [] }, 502);
+      }
+    }
+  };
+}
 var json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 var ipOf = (req) => {
   const h = req.headers;
@@ -600,15 +806,18 @@ function checkoutEndpoints(o, staff) {
 }
 
 // src/payload/settings.ts
-var allowed = (f) => (f.options ?? []).map((o) => o.value);
 function settingToField(f, slug, group) {
   const description = (l) => [
     f.help?.[l],
     f.type === "secret" ? l === "sl" ? "Shranjeno \u0161ifrirano in se ne prika\u017Ee ve\u010D. Za zamenjavo vpi\u0161ite novo vrednost; za odstranitev polje izpraznite." : "Stored encrypted and never shown again. Type a new value to replace it; empty the field to remove it." : "",
-    f.options?.length ? `${l === "sl" ? "Dovoljene vrednosti" : "Allowed values"}: ${f.options.map((o) => `${o.value} = ${o.label}`).join(" \xB7 ")}` : "",
     f.env ? `${l === "sl" ? "Prazno = spremenljivka okolja" : "Empty = environment variable"} ${f.env}${f.default !== void 0 && f.default !== "" ? ` (${l === "sl" ? "privzeto" : "default"} ${f.default})` : ""}` : ""
   ].filter(Boolean).join(" \u2014 ");
   const admin = { description: { sl: description("sl"), en: description("en") } };
+  if (f.type === "addressSearch") return addressSearchField(f.name, f.targets);
+  if (f.options?.length) {
+    const def = f.options.find((o) => o.value === String(f.default ?? ""));
+    return choiceField({ name: f.name, label: f.label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : void 0 });
+  }
   if (f.type === "number") return { name: f.name, type: "number", label: f.label, admin };
   if (f.type === "checkbox") return { name: f.name, type: "checkbox", label: f.label, admin };
   return {
@@ -616,8 +825,7 @@ function settingToField(f, slug, group) {
     type: "text",
     label: f.label,
     admin: { ...admin, ...f.type === "secret" ? { autoComplete: "off" } : {} },
-    ...f.type === "secret" ? { hooks: secretHooks(slug, group, f.name) } : {},
-    ...f.options?.length ? { validate: (v) => v == null || v === "" || allowed(f).includes(String(v)) || `Dovoljene vrednosti / allowed values: ${allowed(f).join(", ")}` } : {}
+    ...f.type === "secret" ? { hooks: secretHooks(slug, group, f.name) } : {}
   };
 }
 var text = (name, sl, en, descSl, descEn) => ({
@@ -641,23 +849,27 @@ function settingsGlobal(o, access) {
             name: "general",
             label: { sl: "Splo\u0161no", en: "General" },
             fields: [
-              {
+              choiceField({
                 name: "defaultCarrier",
-                type: "text",
                 label: { sl: "Privzeti prevoznik", en: "Default carrier" },
-                admin: { description: { sl: `Dovoljene vrednosti: ${ids.join(", ")}. Prazno = prvi nastavljeni.`, en: `Allowed values: ${ids.join(", ")}. Empty = the first configured one.` } },
-                validate: (v) => v == null || v === "" || ids.includes(String(v)) || `Dovoljene vrednosti / allowed values: ${ids.join(", ")}`
-              },
+                options: o.carriers.map((c) => ({ label: c.name, value: c.id })),
+                description: { sl: "Izbran je vnaprej, ko odprete naro\u010Dilo. Prazno = prvi nastavljeni.", en: "Preselected when you open an order. Empty = the first configured one." },
+                placeholder: { sl: "Prvi nastavljeni prevoznik", en: "The first configured carrier" }
+              }),
               {
                 type: "row",
                 fields: [
-                  {
+                  choiceField({
                     name: "labelFormat",
-                    type: "text",
                     label: { sl: "Format nalepke", en: "Label format" },
-                    admin: { width: "50%", description: { sl: "a5 (nalepke na pol A4, privzeto), a6 ali a4 (\u0161tiri na list).", en: "a5 (half-A4 stickers, default), a6 or a4 (four per sheet)." } },
-                    validate: (v) => v == null || v === "" || ["a5", "a6", "a4"].includes(String(v)) || "a5, a6, a4"
-                  },
+                    width: "50%",
+                    options: [
+                      { value: "a5", label: { sl: "A5 \u2014 nalepke na pol lista A4", en: "A5 \u2014 half-A4 stickers" } },
+                      { value: "a6", label: { sl: "A6 \u2014 termalni tiskalnik", en: "A6 \u2014 thermal printer" } },
+                      { value: "a4", label: { sl: "A4 \u2014 \u0161tiri nalepke na list", en: "A4 \u2014 four labels per sheet" } }
+                    ],
+                    placeholder: { sl: "Privzeto: A5", en: "Default: A5" }
+                  }),
                   { name: "labelMarginMm", type: "number", label: { sl: "Rob okoli nalepke (mm)", en: "Margin around the label (mm)" }, admin: { width: "50%", description: { sl: "Privzeto 3.", en: "Default 3." } } }
                 ]
               },
@@ -667,6 +879,7 @@ function settingsGlobal(o, access) {
                 label: { sl: "Naslov po\u0161iljatelja (za naro\u010Dilo prevzema)", en: "Sender address (for pickup orders)" },
                 fields: [
                   { type: "row", fields: [text("name", "Naziv", "Name"), text("contact", "Kontaktna oseba", "Contact person")] },
+                  addressSearchField(),
                   { type: "row", fields: [text("street", "Ulica in hi\u0161na \u0161tevilka", "Street and number"), text("postalCode", "Po\u0161tna \u0161tevilka", "Postal code"), text("city", "Kraj", "City")] },
                   text("phone", "Telefon", "Phone")
                 ]
@@ -687,6 +900,8 @@ function settingsGlobal(o, access) {
             label: { sl: "E-po\u0161ta", en: "E-mail" },
             description: { sl: "Videz e-po\u0161te s \u0161tevilko za sledenje. Prazna polja uporabijo vrednosti iz kode.", en: "Look of the tracking e-mail. Empty fields use the values from code." },
             fields: [
+              // Say so up front when the project's code, not this tab, decides how the e-mail looks.
+              ...o.sendTracking ? [emailNoticeField("sending")] : o.email?.render ? [emailNoticeField("template")] : [],
               { type: "row", fields: [text("brandName", "Ime trgovine", "Shop name"), text("siteUrl", "Naslov trgovine (URL)", "Shop URL")] },
               {
                 type: "row",
@@ -717,7 +932,9 @@ function settingsGlobal(o, access) {
               },
               { name: "radius", type: "number", label: { sl: "Zaobljenost vogalov (px)", en: "Corner radius (px)" } },
               { name: "footer", type: "textarea", label: { sl: "Noga (vsaka vrstica posebej)", en: "Footer (one line each)" } },
-              { type: "row", fields: [text("from", "Po\u0161iljatelj (From)", "From"), text("replyTo", "Odgovor na (Reply-To)", "Reply-To"), text("bcc", "Skrita kopija (Bcc)", "Bcc")] }
+              { type: "row", fields: [text("from", "Po\u0161iljatelj (From)", "From"), text("replyTo", "Odgovor na (Reply-To)", "Reply-To"), text("bcc", "Skrita kopija (Bcc)", "Bcc")] },
+              // A shop that sends the e-mail itself (sendTracking) has nothing here to preview.
+              ...o.sendTracking ? [] : [emailPreviewField()]
             ]
           }
         ]
@@ -867,6 +1084,94 @@ var stored = (g) => {
     numbers
   };
 };
+async function trackingEmailContext(o, req, order, saved, preview, localeOverride) {
+  const F = o.fields;
+  const e = o.email ?? {};
+  const s = stored(order[F.group]);
+  const carrier = o.carriers.find((c) => c.id === s.carrier) ?? (preview ? o.carriers[0] : void 0);
+  const number = String(order[F.trackingNumber] || "") || (preview ? "CE123456789SI" : "");
+  const locale = String(localeOverride || e.locale?.({ order, req }) || order.locale || "sl");
+  const base = typeof e.brand === "function" ? await e.brand({ order, req, locale }) : e.brand;
+  return {
+    order,
+    req,
+    carrier,
+    carrierName: carrier?.name ?? "",
+    trackingNumber: number,
+    trackingUrl: String(order[F.trackingUrl] || ""),
+    locale,
+    brand: brandFromSettings(saved, base),
+    codAmount: Number(order[F.group]?.codAmount) || 0,
+    orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
+    preview
+  };
+}
+async function renderTrackingEmail(o, ctx) {
+  return o.email?.render ? await o.email.render(ctx) : buildTrackingEmail({
+    brand: ctx.brand,
+    carrier: ctx.carrierName || "\u2014",
+    trackingNumber: ctx.trackingNumber,
+    trackingUrl: ctx.trackingUrl,
+    orderNumber: ctx.orderNumber,
+    locale: ctx.locale,
+    codAmount: ctx.codAmount,
+    texts: o.email?.texts
+  });
+}
+var EMAIL_FORM_FIELDS = ["brandName", "siteUrl", "logoUrl", "logoWidth", "supportEmail", "fontFamily", "primaryColor", "onPrimaryColor", "headerColor", "onHeaderColor", "textColor", "mutedColor", "backgroundColor", "cardColor", "borderColor", "radius", "footer", "from", "replyTo", "bcc"];
+function emailPreviewEndpoint(o, staff) {
+  return {
+    path: "/shipping/email-preview",
+    method: "post",
+    handler: async (req) => {
+      const l = localeOf(req, o.locale);
+      if (!req.user || !await staff({ req })) return fail(msg(l, "forbidden"), 403);
+      const body = await readBody(req);
+      const form = body.email && typeof body.email === "object" ? body.email : {};
+      const saved = await loadSettings(o, req);
+      const email = { ...saved.email ?? {} };
+      for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === "string" ? form[k].slice(0, 2e3) : typeof form[k] === "number" ? form[k] : null;
+      const merged = { ...saved, email };
+      const F = o.fields;
+      let order = null;
+      try {
+        const newest = (where) => req.payload.find({ collection: o.collection, limit: 1, depth: 0, sort: "-createdAt", overrideAccess: false, req, ...where ? { where } : {} });
+        order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: "" } }] })).docs[0] ?? (await newest()).docs[0] ?? null;
+      } catch {
+        order = null;
+      }
+      const sample = !order;
+      if (!order) order = { id: 1024, email: "kupec@example.com", locale: o.locale };
+      const wanted = typeof body.locale === "string" && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null;
+      try {
+        const ctx = await trackingEmailContext(o, req, order, merged, true, wanted);
+        if (!ctx.trackingUrl) {
+          try {
+            const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id);
+            ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || "";
+          } catch {
+          }
+          if (!ctx.trackingUrl) ctx.trackingUrl = "https://example.com/sledenje";
+        }
+        const mail = await renderTrackingEmail(o, ctx);
+        const headers = mailHeaders(merged, o.email);
+        return json2({
+          subject: mail.subject,
+          html: mail.html,
+          locale: ctx.locale,
+          from: headers.from ?? null,
+          replyTo: headers.replyTo ?? null,
+          // With the shop's own template the look fields only matter if that template reads them.
+          customTemplate: Boolean(o.email?.render),
+          sample,
+          orderNumber: sample ? null : ctx.orderNumber
+        });
+      } catch (err) {
+        return fail(err?.message ?? String(err), 500);
+      }
+    }
+  };
+}
 function createEndpoints(o) {
   const F = o.fields;
   const loadOrder = async (req) => {
@@ -1297,37 +1602,8 @@ function createEndpoints(o) {
       }
     }
   ];
-  const emailContext = async (req, order, saved, preview, localeOverride) => {
-    const e = o.email ?? {};
-    const s = stored(order[F.group]);
-    const carrier = o.carriers.find((c) => c.id === s.carrier) ?? (preview ? o.carriers[0] : void 0);
-    const number = String(order[F.trackingNumber] || "") || (preview ? "CE123456789SI" : "");
-    const locale = String(localeOverride || e.locale?.({ order, req }) || order.locale || "sl");
-    const base = typeof e.brand === "function" ? await e.brand({ order, req, locale }) : e.brand;
-    return {
-      order,
-      req,
-      carrier,
-      carrierName: carrier?.name ?? "",
-      trackingNumber: number,
-      trackingUrl: String(order[F.trackingUrl] || ""),
-      locale,
-      brand: brandFromSettings(saved, base),
-      codAmount: Number(order[F.group]?.codAmount) || 0,
-      orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
-      preview
-    };
-  };
-  const renderEmail = async (ctx) => o.email?.render ? await o.email.render(ctx) : buildTrackingEmail({
-    brand: ctx.brand,
-    carrier: ctx.carrierName || "\u2014",
-    trackingNumber: ctx.trackingNumber,
-    trackingUrl: ctx.trackingUrl,
-    orderNumber: ctx.orderNumber,
-    locale: ctx.locale,
-    codAmount: ctx.codAmount,
-    texts: o.email?.texts
-  });
+  const emailContext = (req, order, saved, preview, localeOverride) => trackingEmailContext(o, req, order, saved, preview, localeOverride);
+  const renderEmail = (ctx) => renderTrackingEmail(o, ctx);
   if (o.email && !o.sendTracking) {
     endpoints.push({
       path: "/:id/shipping/send-tracking",
@@ -1437,123 +1713,6 @@ var resolveOptions = (o) => ({
   }
 });
 
-// src/payload/fields.ts
-var PANEL_COMPONENT = "@webnet/shipping-carriers/payload/client#ShippingPanel";
-var dt = { date: { pickerAppearance: "dayAndTime" } };
-var shippingGroupField = (name = "shipping") => ({
-  name,
-  type: "group",
-  label: { sl: "Po\u0161iljka", en: "Shipment" },
-  admin: { readOnly: true },
-  fields: [
-    {
-      type: "row",
-      fields: [
-        { name: "carrier", type: "text", label: { sl: "Prevoznik", en: "Carrier" }, admin: { width: "25%" } },
-        { name: "status", type: "text", label: { sl: "Stanje", en: "State" }, admin: { width: "25%" } },
-        { name: "service", type: "text", label: { sl: "Storitev", en: "Service" }, admin: { width: "25%" } },
-        { name: "test", type: "checkbox", label: { sl: "Testno okolje", en: "Test environment" }, admin: { width: "25%" } }
-      ]
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "weightGrams", type: "number", label: { sl: "Masa paketa (g)", en: "Parcel weight (g)" }, admin: { width: "25%" } },
-        { name: "parcels", type: "number", label: { sl: "\u0160t. paketov", en: "Parcels" }, admin: { width: "25%" } },
-        { name: "codAmount", type: "number", label: { sl: "Odkupnina (\u20AC)", en: "COD (\u20AC)" }, admin: { width: "25%" } },
-        { name: "declaredValue", type: "number", label: { sl: "Ozna\u010Dena vrednost (\u20AC)", en: "Declared value (\u20AC)" }, admin: { width: "25%" } }
-      ]
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "options", type: "text", label: { sl: "Dodatne storitve", en: "Options" }, admin: { width: "50%" } },
-        { name: "pickupPointId", type: "text", label: { sl: "Prevzemno mesto", en: "Pickup point" }, admin: { width: "50%" } }
-      ]
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "ref", type: "text", label: { sl: "Oznaka pri prevozniku", en: "Carrier reference" }, admin: { width: "50%" } },
-        { name: "trackingNumbers", type: "text", label: { sl: "\u0160tevilke paketov", en: "Parcel numbers" }, admin: { width: "50%" } }
-      ]
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "submittedAt", type: "date", label: { sl: "Oddano", en: "Submitted" }, admin: { width: "33%", ...dt } },
-        { name: "labelPrintedAt", type: "date", label: { sl: "Nalepka natisnjena", en: "Label printed" }, admin: { width: "33%", ...dt } },
-        { name: "cancelledAt", type: "date", label: { sl: "Preklicano", en: "Cancelled" }, admin: { width: "34%", ...dt } }
-      ]
-    },
-    {
-      type: "row",
-      fields: [
-        { name: "processNumber", type: "text", label: { sl: "\u0160t. popisa", en: "Handover list no." }, admin: { width: "50%" } },
-        { name: "cancelledNumber", type: "text", label: { sl: "Preklicana \u0161tevilka", en: "Cancelled number" }, admin: { width: "50%" } }
-      ]
-    },
-    { name: "error", type: "textarea", label: { sl: "Napaka prevoznika", en: "Carrier error" } }
-  ]
-});
-var trackingNumberField = (name = "trackingNumber") => ({ name, type: "text", label: { sl: "\u0160tevilka za sledenje", en: "Tracking number" } });
-var trackingUrlField = (name = "trackingUrl") => ({ name, type: "text", label: { sl: "Povezava za sledenje", en: "Tracking link" } });
-var trackingEmailSentAtField = (name = "trackingEmailSentAt") => ({
-  name,
-  type: "date",
-  label: { sl: "Sledenje poslano kupcu", en: "Tracking emailed" },
-  admin: { readOnly: true, ...dt }
-});
-var shippingFields = (names = {}, opts = {}) => [
-  trackingNumberField(names.trackingNumber),
-  trackingUrlField(names.trackingUrl),
-  ...opts.sendTracking ? [trackingEmailSentAtField(names.trackingEmailSentAt)] : [],
-  shippingGroupField(names.group)
-];
-var shippingPanelField = (name = "shippingPanel", options = {}) => ({
-  name,
-  type: "ui",
-  admin: {
-    components: {
-      Field: options.className || options.styles === false ? { path: PANEL_COMPONENT, clientProps: { className: options.className, styles: options.styles !== false } } : PANEL_COMPONENT
-    }
-  }
-});
-function hasField(fields, name) {
-  for (const f of fields) {
-    if (f.name === name && f.type !== "tabs") return true;
-    if ((f.type === "row" || f.type === "collapsible") && hasField(f.fields ?? [], name)) return true;
-    if (f.type === "tabs") {
-      for (const tab of f.tabs ?? []) {
-        if (tab.name) {
-          if (tab.name === name) return true;
-        } else if (hasField(tab.fields ?? [], name)) return true;
-      }
-    }
-  }
-  return false;
-}
-function groupFieldType(fields, group, name) {
-  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : x.type === "tabs" ? (x.tabs ?? []).flatMap((t) => t.name ? [] : flat(t.fields ?? [])) : [x]);
-  const g = flat(fields).find((f) => f.name === group && f.type === "group");
-  return g ? flat(g.fields ?? []).find((f) => f.name === name)?.type : void 0;
-}
-function completeGroup(fields, name) {
-  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : [x]);
-  const wanted = flat(shippingGroupField(name).fields);
-  const walk = (list) => list.map((f) => {
-    if (f.name === name && f.type === "group") {
-      const have = new Set(flat(f.fields ?? []).map((x) => x.name));
-      const missing = wanted.filter((w) => !have.has(w.name));
-      return missing.length ? { ...f, fields: [...f.fields ?? [], ...missing] } : f;
-    }
-    if (f.type === "row" || f.type === "collapsible") return { ...f, fields: walk(f.fields ?? []) };
-    if (f.type === "tabs") return { ...f, tabs: (f.tabs ?? []).map((t) => t.name ? t : { ...t, fields: walk(t.fields ?? []) }) };
-    return f;
-  });
-  return walk(fields);
-}
-
 // src/payload/plugin.ts
 var shippingPlugin = (options) => (incoming) => {
   if (options.disabled) return incoming;
@@ -1580,7 +1739,7 @@ var shippingPlugin = (options) => (incoming) => {
   return {
     ...incoming,
     custom: { ...incoming.custom ?? {}, [CUSTOM_KEY]: o },
-    endpoints: o.checkout ? [...incoming.endpoints ?? [], ...checkoutEndpoints(o, settingsAccess)] : incoming.endpoints,
+    endpoints: [...incoming.endpoints ?? [], ...o.settings ? [addressSearchEndpoint(settingsAccess), ...o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess)]] : [], ...o.checkout ? checkoutEndpoints(o, settingsAccess) : []],
     globals: o.settings ? [...incoming.globals ?? [], settingsGlobal(o, settingsAccess)] : incoming.globals,
     collections: [...collections, ...o.checkout ? [pickupPointsCollection(o, settingsAccess)] : []].map((c) => {
       if (c.slug !== o.collection) return c;
@@ -1608,8 +1767,10 @@ export {
   POINTS_SLUG,
   SECRET_MASK,
   SETTINGS_SLUG,
+  addressSearchField,
   brandFromSettings,
   checkoutEndpoints,
+  choiceField,
   completeGroup,
   createCheckout,
   decryptSecret,

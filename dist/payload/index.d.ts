@@ -1,7 +1,7 @@
 import * as payload from 'payload';
 import { PayloadRequest, Plugin, Endpoint, Payload, Field, CollectionConfig, GlobalConfig } from 'payload';
 import { CarrierRates, GeocodedAddress, Cart, PickupPointWithDistance, LatLng, DeliveryOption } from '../checkout/index.js';
-import { C as Carrier, c as CarrierClient, A as Address, d as CarrierSettings, a as ShipmentRequest, e as CarrierShipment, P as PickupPoint } from '../types-tLy4V0MA.js';
+import { C as Carrier, c as CarrierClient, A as Address, d as CarrierSettings, a as ShipmentRequest, e as CarrierShipment, P as PickupPoint } from '../types-CHkUOpgg.js';
 import { E as EmailBrand, e as TrackingEmailTextOverrides, L as LabelStore } from '../labelStore-DCHn5Bn9.js';
 import { a as LabelFormat } from '../labels-C2Nlp_IH.js';
 
@@ -395,6 +395,37 @@ declare const generalSettings: (saved: Doc) => {
 declare function brandFromSettings(saved: Doc, base?: EmailBrand): EmailBrand;
 
 declare const PANEL_COMPONENT = "@webnet/shipping-carriers/payload/client#ShippingPanel";
+type L = string | {
+    sl: string;
+    en: string;
+};
+type ChoiceOption = {
+    label: L;
+    value: string;
+};
+/**
+ * A text field entered through a dropdown. Stored as plain text (no Postgres
+ * enum, so a new option never needs a schema change), validated against the
+ * options on save.
+ */
+declare function choiceField(args: {
+    name: string;
+    label: L;
+    options: ChoiceOption[];
+    description?: L;
+    placeholder?: L;
+    multiple?: boolean;
+    width?: string;
+    required?: boolean;
+    index?: boolean;
+    allowOther?: boolean;
+}): Field;
+/** A search box that finds a Slovenian address (GURS) and fills the street / postal code / city fields next to it. */
+declare const addressSearchField: (name?: string, targets?: {
+    street?: string;
+    postalCode?: string;
+    city?: string;
+}) => Field;
 /**
  * The group that stores a shipment. Written by the endpoints, read-only in the
  * admin. `status` is processing | ok | error | cancelled and `carrier` is the
@@ -426,4 +457,4 @@ declare function completeGroup(fields: Field[], name: string): Field[];
 /** The plugin's endpoints on their own — for wiring them into a collection by hand. Takes the same options as `shippingPlugin`. */
 declare const shippingEndpoints: (options: ShippingPluginOptions) => payload.Endpoint[];
 
-export { type DeliverySelection, type HookArgs, type HookResult, type OrderShipment, PANEL_COMPONENT, POINTS_SLUG, type PointsQuery, type PointsResult, SECRET_MASK, SETTINGS_SLUG, type ShippingCheckout, type ShippingCheckoutOptions, type ShippingEmailOptions, type ShippingFieldNames, type ShippingPanelOptions, type ShippingPluginOptions, type ShippingSettingsOptions, type TrackingEmailContext, type VerifiedDelivery, brandFromSettings, checkoutEndpoints, completeGroup, createCheckout, decryptSecret, deliveryField, encryptSecret, generalSettings, hasField, isEncrypted, loadSettings, pickupPointsCollection, ratesFields, resolveCarriers, settingsGlobal, shippingCheckout, shippingEndpoints, shippingFields, shippingGroupField, shippingPanelField, shippingPlugin, trackingEmailSentAtField, trackingNumberField, trackingUrlField };
+export { type DeliverySelection, type HookArgs, type HookResult, type OrderShipment, PANEL_COMPONENT, POINTS_SLUG, type PointsQuery, type PointsResult, SECRET_MASK, SETTINGS_SLUG, type ShippingCheckout, type ShippingCheckoutOptions, type ShippingEmailOptions, type ShippingFieldNames, type ShippingPanelOptions, type ShippingPluginOptions, type ShippingSettingsOptions, type TrackingEmailContext, type VerifiedDelivery, addressSearchField, brandFromSettings, checkoutEndpoints, choiceField, completeGroup, createCheckout, decryptSecret, deliveryField, encryptSecret, generalSettings, hasField, isEncrypted, loadSettings, pickupPointsCollection, ratesFields, resolveCarriers, settingsGlobal, shippingCheckout, shippingEndpoints, shippingFields, shippingGroupField, shippingPanelField, shippingPlugin, trackingEmailSentAtField, trackingNumberField, trackingUrlField };
