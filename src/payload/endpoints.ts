@@ -125,6 +125,14 @@ export async function renderTrackingEmail(o: ResolvedOptions, ctx: TrackingEmail
       })
 }
 
+/** The sender Payload's e-mail adapter uses when a message names none. */
+function defaultSender(req: PayloadRequest): string | null {
+  const e = (req.payload as any)?.email
+  const address = e?.defaultFromAddress
+  if (!address) return null
+  return e.defaultFromName ? `${e.defaultFromName} <${address}>` : String(address)
+}
+
 /** Fields of the E-pošta tab the preview may take from the unsaved form. */
 const EMAIL_FORM_FIELDS = ['brandName', 'siteUrl', 'logoUrl', 'logoWidth', 'supportEmail', 'fontFamily', 'primaryColor', 'onPrimaryColor', 'headerColor', 'onHeaderColor', 'textColor', 'mutedColor', 'backgroundColor', 'cardColor', 'borderColor', 'radius', 'footer', 'from', 'replyTo', 'bcc']
 
@@ -179,7 +187,8 @@ export function emailPreviewEndpoint(o: ResolvedOptions, staff: (args: { req: Pa
           subject: mail.subject,
           html: mail.html,
           locale: ctx.locale,
-          from: (headers as Doc).from ?? null,
+          // What the customer will see as the sender: the field, the code, else the site-wide default of Payload's e-mail adapter.
+          from: (headers as Doc).from ?? defaultSender(req),
           replyTo: (headers as Doc).replyTo ?? null,
           // With the shop's own template the look fields only matter if that template reads them.
           customTemplate: Boolean(o.email?.render),

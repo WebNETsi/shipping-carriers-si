@@ -558,6 +558,11 @@ describe('tracking e-mail', () => {
     expect(h.sent).toHaveLength(0)
     expect(h.updates).toHaveLength(0)
 
+    // No sender on the screen or in code: the site-wide one from Payload's e-mail adapter is shown.
+    const plain = harness({ carriers: [f.carrier], global: KEY, email: { brand } })
+    const plainEp = plain.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
+    const pres: Response = await plainEp.handler({ user: { id: 1 }, payload: { ...plain.payload, email: { defaultFromName: 'Shop', defaultFromAddress: 'no-reply@shop.example' } }, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({}) })
+    expect((await pres.json()).from).toBe('Shop <no-reply@shop.example>')
     // No orders at all: made-up sample data.
     const empty = await ask({}, { id: 1 }, { ...h.payload, find: async () => ({ docs: [] }) })
     expect(empty.body).toMatchObject({ sample: true, orderNumber: null })

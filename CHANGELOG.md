@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-12-17
+
+- E-pošta tab: every field has an explanation under it (what it changes, the format, what an empty field means), and the tab says that the mail goes out through the project's own mail server.
+- E-mail preview shows the sender the customer will see, including the site-wide default when the From field is empty.
+
 ## 0.1.4 — 2026-12-17
 
 Documentation only: [docs/first-install.md](docs/first-install.md) — a step-by-step first install and a test checklist to fill in per project. Publishing no longer runs the checks first (`dist/` is published as committed).

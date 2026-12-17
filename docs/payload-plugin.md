@@ -158,6 +158,15 @@ The built-in template is a single-column, mail-client-safe layout naming the car
 
 The panel links to a preview that works before a shipment exists (with a sample number).
 
+### How it is sent
+
+The package has no mail server of its own. It builds the message and hands it to Payload's `payload.sendEmail()`, so it goes out through whatever e-mail adapter the project configured in `payload.config.ts` (`email: nodemailerAdapter({ … })` with the project's SMTP settings, Resend, or another adapter), exactly like the project's other mail.
+
+- Server, port and login always come from the project. Nothing about them is entered on the settings screen.
+- Sender: the **Pošiljatelj (From)** field on the E-pošta tab, else `email.from` in the plugin options, else the adapter's `defaultFromName` / `defaultFromAddress`. Reply-To and Bcc work the same way. A From address must be one the mail server is allowed to send for (SPF / DKIM), or the mail lands in spam.
+- A project without an e-mail adapter gets Payload's default behaviour: the message is written to the console and not delivered. That is also the usual setup in development.
+- To send through something else entirely (another mailer, SMS), use `sendTracking` instead of `email`.
+
 ## Hooks
 
 ```ts

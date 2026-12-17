@@ -46,6 +46,8 @@ A carrier is offered on the order screen when its switch is on and its required 
 
 E-mail branding works the same way: values on the screen are laid over `email.brand` from code.
 
+The E-pošta tab does not hold mail-server settings: the tracking e-mail is sent through the project's own Payload e-mail adapter (see [payload-plugin.md](payload-plugin.md#how-it-is-sent)). Every field on the tab has an explanation under it.
+
 ## E-mail preview
 
 The E-pošta tab shows the tracking e-mail as it will be sent. It redraws when a field changes, before saving, and can be switched between the six languages and between desktop and phone width. On a wide screen it sits beside the fields.

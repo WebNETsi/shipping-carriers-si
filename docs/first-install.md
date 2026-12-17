@@ -59,7 +59,7 @@ In the admin, open **Nastavitve dostave** (Shipping settings):
 1. Switch on the carriers the shop has a contract with (the row above the tabs).
 2. On each carrier's tab, enter its credentials. Passwords and keys are stored encrypted with `SHIPPING_ENCRYPTION_KEY`, or `PAYLOAD_SECRET` when that is not set. If that key ever changes, they must be entered again.
 3. On **Splošno**: label format and the sender address.
-4. On **E-pošta**: shop name, logo, colours; check the preview.
+4. On **E-pošta**: shop name, logo, colours; check the preview. The e-mail is sent through the project's own Payload e-mail adapter (SMTP); if the project has none, Payload only prints it to the console.
 
 Values can also come from environment variables ([.env.example](../.env.example)); a field on the screen wins over its variable. See [settings.md](settings.md).
 

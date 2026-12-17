@@ -124,41 +124,60 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
           {
             name: 'email',
             label: { sl: 'E-pošta', en: 'E-mail' },
-            description: { sl: 'Videz e-pošte s številko za sledenje. Prazna polja uporabijo vrednosti iz kode.', en: 'Look of the tracking e-mail. Empty fields use the values from code.' },
+            description: { sl: 'Videz e-pošte s številko za sledenje. Prazna polja uporabijo vrednosti iz kode. Pošilja se prek poštnega strežnika (SMTP), ki je nastavljen za vso pošto spletne strani – tukaj ga ni treba vpisovati.', en: 'Look of the tracking e-mail. Empty fields use the values from code. It is sent through the mail server (SMTP) set up for all of the site\u2019s mail; nothing needs entering here.' },
             fields: [
               // Say so up front when the project's code, not this tab, decides how the e-mail looks.
               ...(o.sendTracking ? [emailNoticeField('sending')] : o.email?.render ? [emailNoticeField('template')] : []),
-              { type: 'row', fields: [text('brandName', 'Ime trgovine', 'Shop name'), text('siteUrl', 'Naslov trgovine (URL)', 'Shop URL')] },
               {
                 type: 'row',
                 fields: [
-                  text('logoUrl', 'Logotip (URL)', 'Logo (URL)', 'Polni naslov slike PNG ali JPG.', 'Absolute URL of a PNG or JPG.'),
-                  { name: 'logoWidth', type: 'number', label: { sl: 'Širina logotipa (px)', en: 'Logo width (px)' } },
-                ],
-              },
-              { type: 'row', fields: [text('supportEmail', 'E-pošta za vprašanja', 'Support e-mail'), text('fontFamily', 'Pisava (CSS)', 'Font (CSS)')] },
-              {
-                type: 'row',
-                fields: [
-                  text('primaryColor', 'Glavna barva', 'Primary colour', 'Gumb in značka, npr. #e30613.', 'Button and badge, e.g. #e30613.'),
-                  text('onPrimaryColor', 'Besedilo na glavni barvi', 'Text on primary'),
-                  text('headerColor', 'Ozadje glave', 'Header background'),
-                  text('onHeaderColor', 'Besedilo v glavi', 'Header text'),
+                  text('brandName', 'Ime trgovine', 'Shop name', 'Izpiše se v glavi (če ni logotipa) in v nogi e-pošte.', 'Shown in the header (when there is no logo) and in the footer.'),
+                  text('siteUrl', 'Naslov trgovine (URL)', 'Shop URL', 'Klik na logotip odpre to stran, npr. https://www.trgovina.si.', 'A click on the logo opens this page, e.g. https://www.shop.com.'),
                 ],
               },
               {
                 type: 'row',
                 fields: [
-                  text('textColor', 'Barva besedila', 'Text colour'),
-                  text('mutedColor', 'Barva oznak', 'Muted colour'),
-                  text('backgroundColor', 'Ozadje strani', 'Page background'),
-                  text('cardColor', 'Ozadje kartice', 'Card background'),
-                  text('borderColor', 'Barva črt', 'Border colour'),
+                  text('logoUrl', 'Logotip (URL)', 'Logo (URL)', 'Polni naslov slike PNG ali JPG (ne SVG – poštni programi ga ne prikažejo). Prazno = ime trgovine kot besedilo.', 'Absolute URL of a PNG or JPG (not SVG: mail apps do not show it). Empty = the shop name as text.'),
+                  { name: 'logoWidth', type: 'number', label: { sl: 'Širina logotipa (px)', en: 'Logo width (px)' }, admin: { description: { sl: 'Od 40 do 480. Privzeto 160.', en: '40 to 480. Default 160.' } } },
                 ],
               },
-              { name: 'radius', type: 'number', label: { sl: 'Zaobljenost vogalov (px)', en: 'Corner radius (px)' } },
-              { name: 'footer', type: 'textarea', label: { sl: 'Noga (vsaka vrstica posebej)', en: 'Footer (one line each)' } },
-              { type: 'row', fields: [text('from', 'Pošiljatelj (From)', 'From'), text('replyTo', 'Odgovor na (Reply-To)', 'Reply-To'), text('bcc', 'Skrita kopija (Bcc)', 'Bcc')] },
+              {
+                type: 'row',
+                fields: [
+                  text('supportEmail', 'E-pošta za vprašanja', 'Support e-mail', 'Izpiše se v stavku »Vprašanja? … pišite na …«. Prazno = stavka ni.', 'Shown in the line "Questions? … write to …". Empty = no such line.'),
+                  text('fontFamily', 'Pisava (CSS)', 'Font (CSS)', 'Npr. Arial, Helvetica, sans-serif. Prazno = sistemska pisava naprave. Spletne pisave v e-pošti večinoma ne delujejo.', 'E.g. Arial, Helvetica, sans-serif. Empty = the device\u2019s system font. Web fonts mostly do not work in e-mail.'),
+                ],
+              },
+              {
+                type: 'row',
+                fields: [
+                  text('primaryColor', 'Glavna barva', 'Primary colour', 'Gumb, značka in številka za sledenje. Barve vpišite kot #rrggbb, npr. #e30613.', 'Button, badge and tracking number. Enter colours as #rrggbb, e.g. #e30613.'),
+                  text('onPrimaryColor', 'Besedilo na glavni barvi', 'Text on primary', 'Napis na gumbu in znački. Privzeto belo.', 'Text on the button and badge. Default white.'),
+                  text('headerColor', 'Ozadje glave', 'Header background', 'Pas z logotipom na vrhu. Privzeto kot kartica.', 'The strip with the logo at the top. Default: same as the card.'),
+                  text('onHeaderColor', 'Besedilo v glavi', 'Header text', 'Barva imena trgovine, kadar ni logotipa.', 'Colour of the shop name when there is no logo.'),
+                ],
+              },
+              {
+                type: 'row',
+                fields: [
+                  text('textColor', 'Barva besedila', 'Text colour', 'Naslov in glavno besedilo.', 'Heading and body text.'),
+                  text('mutedColor', 'Barva oznak', 'Muted colour', 'Manjši napisi (»Naročilo«, »Prevoznik«) in noga.', 'Small labels ("Order", "Carrier") and the footer.'),
+                  text('backgroundColor', 'Ozadje strani', 'Page background', 'Površina okoli kartice.', 'The area around the card.'),
+                  text('cardColor', 'Ozadje kartice', 'Card background', 'Bel okvir z vsebino.', 'The box that holds the content.'),
+                  text('borderColor', 'Barva črt', 'Border colour', 'Robovi kartice in črte med vrsticami.', 'Card edges and the lines between rows.'),
+                ],
+              },
+              { name: 'radius', type: 'number', label: { sl: 'Zaobljenost vogalov (px)', en: 'Corner radius (px)' }, admin: { description: { sl: 'Kartica in gumb. 0 = ostri vogali. Privzeto 8.', en: 'Card and button. 0 = square corners. Default 8.' } } },
+              { name: 'footer', type: 'textarea', label: { sl: 'Noga (vsaka vrstica posebej)', en: 'Footer (one line each)' }, admin: { description: { sl: 'Pod imenom trgovine na dnu e-pošte, npr. naziv podjetja, naslov, telefon.', en: 'Under the shop name at the bottom of the e-mail, e.g. company name, address, phone.' } } },
+              {
+                type: 'row',
+                fields: [
+                  text('from', 'Pošiljatelj (From)', 'From', 'Npr. Trgovina <info@trgovina.si>. Prazno = pošiljatelj, nastavljen za vso pošto spletne strani. Naslov mora biti dovoljen na poštnem strežniku, sicer pošta konča med vsiljeno.', 'E.g. Shop <info@shop.com>. Empty = the sender set for all of the site\u2019s mail. The address must be allowed on the mail server, or the mail lands in spam.'),
+                  text('replyTo', 'Odgovor na (Reply-To)', 'Reply-To', 'Kam gre odgovor kupca. Prazno = privzeta nastavitev spletne strani.', 'Where a customer\u2019s reply goes. Empty = the site\u2019s default.'),
+                  text('bcc', 'Skrita kopija (Bcc)', 'Bcc', 'Naslov, ki dobi kopijo vsake e-pošte s sledenjem. Prazno = brez kopije.', 'An address that gets a copy of every tracking e-mail. Empty = no copy.'),
+                ],
+              },
               // A shop that sends the e-mail itself (sendTracking) has nothing here to preview.
               ...(o.sendTracking ? [] : [emailPreviewField()]),
             ],
