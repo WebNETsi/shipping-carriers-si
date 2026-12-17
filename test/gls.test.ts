@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { settingsFromEnv, ShippingValidationError, type ShipmentRequest } from '../src'
 import { gzipSync } from 'node:zlib'
-import { gls, GlsError, glsBytes, glsHouseNumber, glsParcel, glsPasswordHash, glsPointsFromJson, glsPointsFromMasterData, glsServiceList } from '../src/carriers/gls/index'
+import { gls, GlsError, glsBytes, glsHouseNumber, glsParcel, glsPasswordHash, glsPointsFromJson, glsPointsFromMasterData, glsServiceList, glsState } from '../src/carriers/gls/index'
 import { quoteOptions } from '../src/checkout'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -287,5 +287,45 @@ describe('GLS — pickup points', () => {
   it('is offered for pickup delivery at checkout', () => {
     const rates = { pickup: { enabled: true, zones: [{ countries: ['SI'], brackets: [{ upToKg: 40, price: 2.5 }] }] } }
     expect(quoteOptions({ cart: { country: 'SI', weightGrams: 1000, value: 10 }, carriers: [{ carrier: gls(), rates }] })[0]).toMatchObject({ id: 'gls:pickup', label: 'Prevzem v paketomatu ali na prevzemnem mestu — GLS', price: 2.5 })
+  })
+})
+
+describe('GLS — delivery status and returns', () => {
+  const customer = { name: 'Janez Novak', street: 'Celovška cesta 492a', postalCode: '1210', city: 'Ljubljana - Šentvid', country: 'SI', phone: '041 223 441', email: 'janez@example.com' }
+
+  it('maps status codes to delivery states and reads the latest status', async () => {
+    expect(glsState(5)).toBe('delivered')
+    expect(glsState('05')).toBe('delivered')
+    expect(glsState(4)).toBe('out_for_delivery')
+    expect(glsState(55)).toBe('ready_for_pickup')
+    expect(glsState(23)).toBe('returned')
+    expect(glsState(2)).toBe('in_transit')
+    expect(glsState('')).toBe('unknown')
+    const { client } = fake({ GetParcelStatuses: { ParcelStatusList: [
+      { StatusCode: '02', StatusDate: '/Date(1797580800000+0100)/', StatusDescription: 'Paket je zapustil skladišče', DepotCity: 'Ljubljana' },
+      { StatusCode: '05', StatusDate: '/Date(1797667200000+0100)/', StatusDescription: 'Paket je dostavljen', DepotCity: 'Kranj' },
+    ], GetParcelStatusErrors: [] } })
+    expect(await client.track!({ ref: '55667788', trackingNumbers: ['90012345678'] })).toEqual({ state: 'delivered', text: 'Paket je dostavljen — Kranj', code: '5', at: new Date(1797667200000).toISOString() })
+    expect(gls().capabilities.returns).toEqual({ label: true, pickup: true })
+  })
+
+  it('returns: the customer is the pickup address, the shop the delivery address; SRS for a label, PRS for a collection', async () => {
+    const { client, calls } = fake({ PrintLabels: printed() })
+    const r = await client.createReturn!({ kind: 'label', from: customer, weightGrams: 1000, reference: 'Vracilo 1024' })
+    expect(r).toMatchObject({ kind: 'label', trackingNumber: '90012345678', ref: '55667788' })
+    expect(r.label!.toString()).toContain('%PDF')
+    const parcel = calls[0].body.ParcelList[0]
+    expect(parcel.ServiceList).toEqual([{ Code: 'SRS' }])
+    expect(parcel.PickupAddress).toMatchObject({ Name: 'Janez Novak', ZipCode: '1210', City: 'Ljubljana - Šentvid' })
+    expect(parcel.DeliveryAddress).toMatchObject({ Name: 'Trgovina d.o.o.', ZipCode: '1000', City: 'Ljubljana' })
+    expect(parcel.ClientReference).toBe('Vracilo 1024')
+
+    await client.createReturn!({ kind: 'pickup', from: customer, weightGrams: 1000, reference: 'Vracilo 1024', pickupDate: '2026-12-21' })
+    expect(calls[1].body.ParcelList[0].ServiceList).toEqual([{ Code: 'PRS' }])
+
+    await expect(client.createReturn!({ kind: 'label', from: { ...customer, phone: '' }, weightGrams: 1000, reference: 'x' })).rejects.toThrow(ShippingValidationError)
+    // ShopReturn is listed for Slovenia (and Hungary) only.
+    await expect(fake({ PrintLabels: printed() }, { ...SETTINGS, country: 'HR' }).client.createReturn!({ kind: 'label', from: customer, weightGrams: 1000, reference: 'x' })).rejects.toThrow(/samo v Sloveniji/)
+    await expect(fake({ PrintLabels: { PrintLabelsErrorList: [{ ErrorCode: 12, ErrorDescription: 'Service not allowed' }], PrintLabelsInfoList: [] } }).client.createReturn!({ kind: 'label', from: customer, weightGrams: 1000, reference: 'x' })).rejects.toThrow(/Service not allowed/)
   })
 })

@@ -1,5 +1,7 @@
 export { ShippingError, ShippingValidationError } from './errors'
 export {
+  DELIVERY_STATES,
+  FINAL_DELIVERY_STATES,
   hasRequired,
   mergeSettings,
   settingsFromEnv,
@@ -9,6 +11,10 @@ export {
   type CarrierClient,
   type CarrierSettings,
   type CarrierShipment,
+  type DeliveryState,
+  type ReturnRequest,
+  type ReturnResult,
+  type TrackingStatus,
   type Locale,
   type OptionDef,
   type PickupPoint,

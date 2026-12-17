@@ -82,7 +82,7 @@ describe('plugin config with checkout', () => {
     const out = shippingPlugin({ carriers: [posta(), dpd(), expressOne()], mapOrder: () => ({ addressee: {} }) })({ collections: [{ slug: 'orders', fields: [] }], endpoints: [{ path: '/mine', method: 'get', handler: () => new Response('') }] } as any) as any
     expect(out.collections.map((c: any) => c.slug)).toEqual(['orders', 'shipping-pickup-points'])
     expect(out.collections[0].fields.map((f: any) => f.name)).toContain('delivery')
-    expect(out.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual(['get /mine', 'get /shipping/address-search', 'post /shipping/email-preview', 'post /shipping/options', 'get /shipping/pickup-points', 'get /shipping/geocode', 'post /shipping/pickup-points/sync', 'post /shipping/pickup-points/import'])
+    expect(out.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual(['get /mine', 'get /shipping/address-search', 'get /shipping/carrier-status', 'post /shipping/carrier-check', 'post /shipping/email-preview', 'post /shipping/email-test', 'post /shipping/options', 'get /shipping/pickup-points', 'get /shipping/geocode', 'post /shipping/pickup-points/sync', 'post /shipping/pickup-points/import'])
     const tabs = out.globals[0].fields[1].tabs
     const groups = (tab: any) => tab.fields.filter((f: any) => f.type === 'collapsible').map((f: any) => f.fields[0].name)
     // Pošta has no parcel-locker service in this package, so no pickup price list.
@@ -97,7 +97,7 @@ describe('plugin config with checkout', () => {
     const base = () => ({ collections: [{ slug: 'orders', fields: [] }] }) as any
     const off = shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }), checkout: false })(base()) as any
     expect(off.collections).toHaveLength(1)
-    expect(off.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/email-preview'])
+    expect(off.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/carrier-status', '/shipping/carrier-check', '/shipping/email-preview', '/shipping/email-test'])
     expect(off.collections[0].fields.map((f: any) => f.name)).not.toContain('delivery')
     expect(off.globals[0].fields[1].tabs[1].fields.some((f: any) => f.type === 'collapsible')).toBe(false)
     expect(() => shippingCheckout({ config: off } as any).options({ country: 'SI', weightGrams: 1, value: 1 })).toThrow(/switched off/)
@@ -105,7 +105,7 @@ describe('plugin config with checkout', () => {
     const taken = { collections: [{ slug: 'orders', fields: [] }, { slug: 'shipping-pickup-points', fields: [] }] } as any
     expect(() => shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }) })(taken)).toThrow(/already exists/)
     const priv = shippingPlugin({ carriers: [dpd()], mapOrder: () => ({ addressee: {} }), checkout: { endpoints: false, pointsSlug: 'tocke' } })(base()) as any
-    expect(priv.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/email-preview', '/shipping/pickup-points/sync', '/shipping/pickup-points/import'])
+    expect(priv.endpoints.map((e: any) => e.path)).toEqual(['/shipping/address-search', '/shipping/carrier-status', '/shipping/carrier-check', '/shipping/email-preview', '/shipping/email-test', '/shipping/pickup-points/sync', '/shipping/pickup-points/import'])
     expect(priv.collections[1].slug).toBe('tocke')
   })
 

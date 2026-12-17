@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { phoneInternational, splitStreet } from '../../address'
 import { ShippingError, ShippingValidationError } from '../../errors'
-import { hasRequired, type Carrier, type CarrierClient, type CarrierShipment, type Locale, type OptionDef, type PickupPoint, type ServiceDef, type ShipmentRequest } from '../../types'
+import { hasRequired, type Carrier, type CarrierClient, type CarrierShipment, type DeliveryState, type Locale, type OptionDef, type PickupPoint, type ServiceDef, type ShipmentRequest } from '../../types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -148,6 +148,14 @@ export function glsBytes(v: unknown): Buffer | null {
   if (Array.isArray(v)) return v.length ? Buffer.from(v as number[]) : null
   if (typeof v === 'string' && v.length) return Buffer.from(v, 'base64')
   return null
+}
+
+/** GLS status codes (documentation, appendix G) → the package's delivery states. Codes not listed count as "in transit". */
+const GLS_STATES: Record<string, DeliveryState> = { '5': 'delivered', '92': 'delivered', '4': 'out_for_delivery', '55': 'ready_for_pickup', '56': 'ready_for_pickup', '59': 'delivered', '23': 'returned', '40': 'returned' }
+export const glsState = (code: string | number): DeliveryState => {
+  const c = String(code ?? '').trim().replace(/^0+(?=\d)/, '')
+  if (!c) return 'unknown'
+  return GLS_STATES[c] ?? 'in_transit'
 }
 
 export const GLS_SERVICES: (ServiceDef & { sl: string; en: string })[] = [
@@ -400,6 +408,57 @@ function client(cfg: GlsConfig): CarrierClient {
       return [latest?.StatusDescription, latest?.DepotCity].filter(Boolean).join(' — ') || String(latest?.StatusCode ?? '')
     },
 
+    track: async ({ trackingNumbers }) => {
+      const answer = await glsCall(cfg, 'GetParcelStatuses', { ParcelNumber: Number(trackingNumbers[0]), ReturnPOD: false, LanguageIsoCode: cfg.country === 'HR' ? 'HR' : 'SL' })
+      const errors = errorsOf(answer, 'GetParcelStatusErrors')
+      const list: any[] = Array.isArray(answer?.ParcelStatusList) ? answer.ParcelStatusList : []
+      if (!list.length) {
+        if (errors.length) throw new GlsError(`GLS: ${describe(errors)}`, errors[0].ErrorCode)
+        return { state: 'unknown', text: '' }
+      }
+      const when = (x: any) => Number(String(x?.StatusDate ?? '').match(/-?\d+/)?.[0] ?? 0)
+      const latest = [...list].sort((x, y) => when(y) - when(x))[0]
+      const code = String(latest?.StatusCode ?? '').replace(/^0+(?=\d)/, '')
+      const ms = when(latest)
+      return {
+        state: glsState(code),
+        text: [latest?.StatusDescription, latest?.DepotCity].filter(Boolean).join(' — ') || code,
+        code,
+        ...(ms > 0 ? { at: new Date(ms).toISOString() } : {}),
+      }
+    },
+
+    createReturn: async (r, opts = {}) => {
+      const en = opts.locale === 'en'
+      const a = r.from
+      const problems: string[] = []
+      if (!a.name?.trim() || !a.street?.trim() || !a.postalCode?.trim() || !a.city?.trim()) problems.push(en ? 'The customer\u2019s name and full address are needed.' : 'Potrebna sta ime in celoten naslov kupca.')
+      if (!a.phone?.trim()) problems.push(en ? 'GLS needs the customer\u2019s phone for a return.' : 'GLS za vračilo potrebuje telefon kupca.')
+      if (r.kind === 'label' && cfg.country !== 'SI') problems.push(en ? 'GLS offers the return label for parcel shops (ShopReturn) in Slovenia only.' : 'Nalepko za vračilo prek paketnega mesta (ShopReturn) GLS ponuja samo v Sloveniji.')
+      if (problems.length) throw new ShippingValidationError(problems, 'gls')
+      // The customer is where the parcel starts (PickupAddress), the shop where it goes (DeliveryAddress).
+      //  - SRS, ShopReturn: the customer hands it in at a GLS parcel shop with the label.
+      //  - PRS, Pick&Return: the courier collects it at the customer's address.
+      const parcel = {
+        ClientNumber: cfg.clientNumber,
+        ClientReference: r.reference,
+        Count: Math.max(1, Math.trunc(r.parcels ?? 1)),
+        Content: r.note?.slice(0, 80) || undefined,
+        PickupDate: glsDate(r.pickupDate ? new Date(`${r.pickupDate}T08:00:00`) : new Date()),
+        PickupAddress: glsAddress({ ...a, country: a.country || cfg.country }),
+        DeliveryAddress: glsAddress({ ...cfg.sender, name: cfg.sender.name }),
+        ServiceList: [{ Code: r.kind === 'pickup' ? 'PRS' : 'SRS' }],
+      }
+      const answer = await glsCall(cfg, 'PrintLabels', { ParcelList: [parcel], ...printArgs })
+      const errors = errorsOf(answer, 'PrintLabelsErrorList')
+      const info: any[] = Array.isArray(answer?.PrintLabelsInfoList) ? answer.PrintLabelsInfoList : []
+      const parcelIds = info.map((i) => Number(i?.ParcelId)).filter((n) => n > 0)
+      const numbers = info.map((i) => (i?.ParcelNumber != null ? String(i.ParcelNumber) : '')).filter(Boolean)
+      if (!parcelIds.length || !numbers.length) throw new GlsError(`GLS ni sprejel vračila${errors.length ? `: ${describe(errors)}` : '.'}`, errors[0]?.ErrorCode)
+      const label = glsBytes(answer?.Labels) ?? undefined
+      return { kind: r.kind, trackingNumber: numbers[0], trackingUrl: track(numbers[0]) || undefined, ref: parcelIds.join(','), ...(label ? { label } : {}) }
+    },
+
     pickupPoints: async () => {
       // GLS recommends its own list for production; the public list of the map widget is the fallback.
       try {
@@ -444,7 +503,7 @@ export const gls = (): Carrier => {
     id: 'gls',
     name: 'GLS',
     homeCountry: 'SI',
-    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: false, refresh: false, storeLabel: true, pickupPoints: true, pickupDelivery: true, status: true },
+    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: false, refresh: false, storeLabel: true, pickupPoints: true, pickupDelivery: true, status: true, returns: { label: true, pickup: true } },
     settings: [
       { name: 'env', type: 'select', env: 'GLS_ENV', default: 'production', label: { sl: 'Okolje', en: 'Environment' }, options: [{ label: 'Produkcija (api.mygls)', value: 'production' }, { label: 'Test (api.test.mygls)', value: 'test' }] },
       { name: 'user', type: 'text', env: 'GLS_USER', required: true, label: { sl: 'E-naslov za MyGLS', en: 'MyGLS e-mail' }, help: { sl: 'Enako kot za prijavo v MyGLS. API dostop mora vklopiti GLS.', en: 'The same as the MyGLS login. API access has to be switched on by GLS.' } },

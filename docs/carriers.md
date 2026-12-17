@@ -13,7 +13,9 @@
 | Daily list / manifest | Yes (popis) | Yes | Pickup document | No |
 | Delivery to a parcel locker / shop | **Not yet** | Yes | Yes | Yes |
 | Parcel shops list | No | No (not in the API — import it) | Yes (sync) | Yes (public list, sync) |
-| Status lookup | No | Yes | No | Yes |
+| Delivery status | No | Yes (documented list of statuses) | Yes (scan events; state read from the wording) | Yes (status codes) |
+| Return label for the customer | No | Yes (drop-off at a DPD point) | No | Yes, Slovenia only (ShopReturn) |
+| Collection at the customer's address | No | Yes (collection request) | No | Yes (Pick&Return) |
 | Verified against the live service | Yes | **No** | **No** | **No** |
 
 Every carrier is used the same way — `carrier.connect(settings)` returns a client with `create`, `label`, `cancel`, … ([core-api.md](core-api.md)). The settings below are the fields on the carrier's tab of the settings screen, with the environment variable that supplies each when the field is empty.
@@ -170,6 +172,24 @@ How it behaves:
 If a call fails, GLS offered to look at the request and the answer — send both to prodaja@gls-slovenia.com.
 
 ---
+
+## Delivery status and returns: what is behind each
+
+None of this has run against a live carrier yet; it follows the carriers' documentation and is tested against fakes.
+
+**Delivery status** — the package maps each carrier's own status to one of: `created`, `in_transit`, `out_for_delivery`, `ready_for_pickup`, `delivered`, `returned`, `problem`, `cancelled`, `unknown`, and keeps the carrier's wording beside it.
+
+- DPD: `parcel/status`, mapped from the list in the manual (chapter 4).
+- GLS: `GetParcelStatuses`; codes 5 and 92 = delivered, 4 = out for delivery, 55 / 56 = at the parcel shop, 59 = collected at the parcel shop, 23 / 40 = returned; every other code counts as in transit. Confirm the list with GLS if a status looks wrong.
+- Express One: the scan events of `shipmentbyid`. The documentation lists no status ids, so the state is read from the wording ("dostavljen", "delivered", "vrnjen", …) — check the first real results.
+- Pošta Slovenije: no status call in the eSpremnica service; shipments stay without a delivery status.
+
+**Returns**
+
+- DPD, label: `parcel/import/return` — the customer becomes the sender and hands the parcel in at a DPD pickup point; the parcel returns to the address in the EasyShip profile. Collection: `collection_request/import` from the customer to the shop's address (settings → Splošno → sender address, with house number and phone); DPD assigns the parcel number on the day of collection, so the order shows the reference until then.
+- GLS: `PrintLabels` with the customer as PickupAddress and the shop as DeliveryAddress — service `SRS` (ShopReturn, listed for Slovenia and Hungary only) for a label, `PRS` (Pick&Return) for a collection. Both must be enabled on the GLS contract.
+- Express One: the documentation has a return label only together with the outbound label ("2C operations") and no documented way to order a collection elsewhere, so returns are not offered. Ask Express One if you need them.
+- Pošta Slovenije: not in the service used here.
 
 ## Adding another carrier
 

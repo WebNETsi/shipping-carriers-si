@@ -230,6 +230,36 @@ function dpdImportParams(req, cfg) {
     dimension: dim(req.dimensionsCm)
   };
 }
+var DPD_STATES = {
+  CREATED: "created",
+  NOT_YET_PRINTED: "created",
+  PRINTED: "created",
+  PREPARED_TO_SEND: "created",
+  SENT: "created",
+  DRIVERS_PICK_UP: "in_transit",
+  PICK_UP: "in_transit",
+  HUB_SCAN: "in_transit",
+  LOADING: "in_transit",
+  CONSOLIDATION: "in_transit",
+  INBOUND: "in_transit",
+  WAREHOUSE: "in_transit",
+  CUSTOMS_CLEARANCE_PROCESS: "in_transit",
+  EXPORT_IMPORT_CLEARED: "in_transit",
+  ADDITIONAL_INFORMATION: "in_transit",
+  OUT_FOR_DELIVERY: "out_for_delivery",
+  DELIVERED_BY_DRIVER_TO_DPD_PARCELSHOP: "ready_for_pickup",
+  DELIVERED: "delivered",
+  DELIVERY_ATTEMPT_NOT_SUCCESSFUL: "problem",
+  DRIVERS_RETURN: "problem",
+  INBOUND_EXCEPTION: "problem",
+  RETURN_TO_SENDER: "returned",
+  SYSTEM_RETURN: "returned",
+  CANCELLED: "cancelled",
+  CANCELLED_SENT: "cancelled",
+  DELETED: "cancelled",
+  PREPARED_TO_CANCEL: "cancelled"
+};
+var dpdState = (status) => DPD_STATES[String(status).trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? "unknown";
 function client(cfg) {
   const track = (n) => cfg.trackingUrlTemplate.replace("{number}", encodeURIComponent(n));
   const print = async (numbers) => {
@@ -332,6 +362,78 @@ function client(cfg) {
       if (Number(r?.code) !== 0) throw new DpdError(`DPD ni preklical naro\u010Dila prevzema: ${r?.message || "neznana napaka"}`, r?.code);
     },
     status: async (n) => String((await json(cfg, "GET", "parcel/status", { parcel_number: n }))?.parcel_status ?? "UNKNOWN"),
+    track: async ({ trackingNumbers }) => {
+      const text = String((await json(cfg, "GET", "parcel/status", { parcel_number: trackingNumbers[0] }))?.parcel_status ?? "UNKNOWN");
+      return { state: dpdState(text), text, code: text };
+    },
+    createReturn: async (r, opts = {}) => {
+      const en = opts.locale === "en";
+      const a = r.from;
+      const parts = splitStreet(a.street);
+      const house = a.houseNumber || parts.number;
+      const problems = [];
+      if (!a.name?.trim()) problems.push(en ? "The customer name is missing." : "Manjka ime kupca.");
+      if (!parts.street?.trim() || !house) problems.push(en ? "DPD needs the customer\u2019s street with a house number." : "DPD zahteva ulico kupca s hi\u0161no \u0161tevilko.");
+      if (!a.postalCode?.trim() || !a.city?.trim()) problems.push(en ? "The customer\u2019s postal code and city are needed." : "Potrebna sta po\u0161tna \u0161tevilka in kraj kupca.");
+      if (!(r.weightGrams > 0)) problems.push(en ? "Enter the weight of the return parcel." : "Vpi\u0161ite maso paketa za vra\u010Dilo.");
+      const phone = phoneInternational(a.phone, a.country);
+      if (r.kind === "pickup") {
+        if (!phone) problems.push(en ? "DPD needs the customer\u2019s phone for a collection." : "DPD za prevzem pri kupcu potrebuje telefon kupca.");
+        const to = r.to;
+        const toParts = splitStreet(to?.street ?? "");
+        if (!to?.name || !toParts.street || !toParts.number || !to.postalCode || !to.city || !to.phone) problems.push(en ? "Enter the shop\u2019s address with a house number and phone (settings \u2192 Splo\u0161no \u2192 sender address)." : "Vpi\u0161ite naslov trgovine s hi\u0161no \u0161tevilko in telefonom (Nastavitve dostave \u2192 Splo\u0161no \u2192 Naslov po\u0161iljatelja).");
+        if (problems.length) throw new ShippingValidationError(problems, "dpd");
+        const res2 = await json(cfg, "POST", "collection_request/import", {
+          cname: a.name.slice(0, 35),
+          cname1: (a.name2 || "").slice(0, 35),
+          cstreet: parts.street.slice(0, 35),
+          cPropertyNumber: String(house).slice(0, 8),
+          ccity: a.city.slice(0, 35),
+          cpostal: a.postalCode,
+          ccountry: String(a.country || cfg.country).toUpperCase(),
+          cphone: phone,
+          cemail: (a.email || "").slice(0, 30),
+          info1: r.reference.slice(0, 30),
+          info2: (r.note || "").slice(0, 30),
+          rname: to.name.slice(0, 35),
+          rname2: (to.contact || "").slice(0, 35),
+          rstreet: toParts.street.slice(0, 35),
+          rPropertyNumber: String(toParts.number).slice(0, 8),
+          rcity: to.city.slice(0, 35),
+          rpostal: to.postalCode,
+          rcountry: String(to.country || cfg.country).toUpperCase(),
+          rphone: phoneInternational(to.phone ?? "", to.country || cfg.country),
+          remail: (to.email || "").slice(0, 30),
+          num_of_parcel: Math.max(1, Math.trunc(r.parcels ?? 1)),
+          weight: kg(r.weightGrams),
+          pickup_date: r.pickupDate ? r.pickupDate.replace(/-/g, "") : void 0
+        });
+        const ref = String(res2?.reference ?? "").replace(/^\[|\]$/g, "");
+        if (String(res2?.status).toUpperCase() !== "OK" || !ref) throw new DpdError(`DPD ni sprejel naro\u010Dila prevzema pri kupcu: ${res2?.errlog || res2?.status || "neznana napaka"}`, res2?.code);
+        return { kind: "pickup", trackingNumber: "", ref, note: en ? "DPD assigns the parcel number on the day of collection." : "DPD \u0161tevilko paketa dodeli na dan prevzema." };
+      }
+      if (!phone && !a.email?.trim()) problems.push(en ? "DPD needs the customer\u2019s phone or e-mail for a return label." : "DPD za nalepko za vra\u010Dilo potrebuje telefon ali e-po\u0161to kupca.");
+      if (problems.length) throw new ShippingValidationError(problems, "dpd");
+      const res = await json(cfg, "POST", "parcel/import/return", {
+        name1: a.name.slice(0, 35),
+        name2: (a.name2 || "").slice(0, 35),
+        street: parts.street.slice(0, 35),
+        rPropNum: String(house).slice(0, 8),
+        city: a.city.slice(0, 35),
+        country: String(a.country || cfg.country).toUpperCase(),
+        pcode: a.postalCode,
+        email: (a.email || "").slice(0, 50),
+        phone,
+        sender_remark: (r.note || "").slice(0, 50),
+        weight: kg(r.weightGrams),
+        num_of_parcel: Math.max(1, Math.trunc(r.parcels ?? 1)),
+        order_number: r.reference.slice(0, 20)
+      });
+      const numbers = Array.isArray(res?.pl_number) ? res.pl_number.map(String).filter(Boolean) : [];
+      if (res?.status !== "ok" || !numbers.length) throw new DpdError(`DPD ni ustvaril nalepke za vra\u010Dilo: ${res?.errlog || "neznana napaka"}`);
+      const label = await print(numbers);
+      return { kind: "label", trackingNumber: numbers[0], trackingUrl: track(numbers[0]), ref: numbers.join(","), label };
+    },
     check: async () => {
       const r = await json(cfg, "POST", "cities/search/post_code", cfg.country === "HR" ? { buCode: "028", postCode: "10000" } : { buCode: "026", postCode: "1000" });
       if (Number(r?.status) !== 200) throw new DpdError(`DPD je zavrnil preverjanje: ${r?.message || JSON.stringify(r).slice(0, 200)}`);
@@ -346,7 +448,7 @@ var dpd = () => {
     id: "dpd",
     name: "DPD",
     homeCountry: "SI",
-    capabilities: { cod: true, declaredValue: false, multiParcel: true, manifest: true, pickup: true, refresh: false, storeLabel: true, pickupPoints: false, pickupDelivery: true, status: true },
+    capabilities: { cod: true, declaredValue: false, multiParcel: true, manifest: true, pickup: true, refresh: false, storeLabel: true, pickupPoints: false, pickupDelivery: true, status: true, returns: { label: true, pickup: true } },
     settings: [
       { name: "user", type: "text", env: "DPD_USER", required: true, label: { sl: "Uporabni\u0161ko ime (EasyShip)", en: "User (EasyShip)" }, help: { sl: "Enako kot za prijavo v portal EasyShip.", en: "The same as the EasyShip portal login." } },
       { name: "pass", type: "secret", env: "DPD_PASS", required: true, label: { sl: "Geslo", en: "Password" } },
@@ -403,6 +505,17 @@ var pickCI = (o, name) => {
   for (const k of Object.keys(o)) if (k.toLowerCase() === want) return o[k];
   return void 0;
 };
+function expressOneState(text) {
+  const t = String(text).toLowerCase();
+  if (!t.trim()) return "unknown";
+  if (/(not delivered|unsuccessful|failed|neuspe|ni (bil[aoi]? )?dostavljen|zavrn)/.test(t)) return "problem";
+  if (/(return|vrnjen|vračil|vracil)/.test(t)) return "returned";
+  if (/(cancel|storn|preklic)/.test(t)) return "cancelled";
+  if (/(delivered|dostavljen|vročen|vrocen|prevzel)/.test(t)) return "delivered";
+  if (/(out for delivery|on delivery|na dostavi|v dostavi)/.test(t)) return "out_for_delivery";
+  if (/(parcel ?shop|locker|paketomat|čaka na prevzem|caka na prevzem|ready for pick)/.test(t)) return "ready_for_pickup";
+  return "in_transit";
+}
 async function expressOneCall(cfg, method, route, opts = {}) {
   const doFetch = cfg.fetch ?? fetch;
   const q = new URLSearchParams({ apikey: cfg.apiKey });
@@ -562,6 +675,21 @@ function client2(cfg) {
       const parcels = (await trackingNumbersOf(id)).map((n) => ({ trackingNumber: n, trackingUrl: track(n) }));
       return { state: "ok", ref, parcels, trackingNumber: parcels[0].trackingNumber, trackingUrl: parcels[0].trackingUrl, label };
     },
+    // Tracking: the shipment's scan events (ShipmentTrackingApi, GET shipmentbyid). The documentation lists no status
+    // ids, so the state is read from the wording — and stays "unknown" when the wording is not recognised.
+    track: async ({ ref }) => {
+      const id = ids(ref)[0];
+      if (!id) return { state: "unknown", text: "" };
+      const r = await expressOneCall(cfg, "GET", "shipmentbyid", { query: { shipmentId: id } });
+      const shipment = pickCI(r, "data");
+      const events = Array.isArray(pickCI(shipment, "events")) ? pickCI(shipment, "events") : [];
+      const time = (e) => Date.parse(String(pickCI(e, "timeOfScan") ?? "")) || 0;
+      const latest = [...events].sort((x, y) => time(y) - time(x))[0];
+      if (!latest) return { state: "created", text: "" };
+      const text = String(pickCI(latest, "statusDescription") || pickCI(latest, "statusDescriptionEN") || pickCI(latest, "statusName") || "");
+      const code = pickCI(latest, "statusID") != null ? String(pickCI(latest, "statusID")) : void 0;
+      return { state: expressOneState([pickCI(latest, "statusDescriptionEN"), pickCI(latest, "statusName"), text].filter(Boolean).join(" ")), text, ...code ? { code } : {}, ...time(latest) ? { at: new Date(time(latest)).toISOString() } : {} };
+    },
     label: async ({ ref }) => labelFrom(await expressOneCall(cfg, "POST", "reprintlabels", { body: ids(ref) }), "reprintlabels"),
     cancel: async ({ ref }) => {
       try {
@@ -636,7 +764,7 @@ var expressOne = () => {
     id: "expressone",
     name: "Express One",
     homeCountry: "SI",
-    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: true, refresh: false, storeLabel: false, pickupPoints: true, pickupDelivery: true, status: false },
+    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: true, refresh: false, storeLabel: false, pickupPoints: true, pickupDelivery: true, status: true },
     settings: [
       { name: "apiKey", type: "secret", env: "EXPRESSONE_API_KEY", required: true, label: { sl: "API klju\u010D", en: "API key" } },
       { name: "codIban", type: "text", env: "EXPRESSONE_COD_IBAN", label: { sl: "TRR (IBAN) za odkupnino", en: "IBAN for cash on delivery" } },
@@ -733,6 +861,12 @@ function glsBytes(v) {
   if (typeof v === "string" && v.length) return Buffer.from(v, "base64");
   return null;
 }
+var GLS_STATES = { "5": "delivered", "92": "delivered", "4": "out_for_delivery", "55": "ready_for_pickup", "56": "ready_for_pickup", "59": "delivered", "23": "returned", "40": "returned" };
+var glsState = (code) => {
+  const c = String(code ?? "").trim().replace(/^0+(?=\d)/, "");
+  if (!c) return "unknown";
+  return GLS_STATES[c] ?? "in_transit";
+};
 var GLS_SERVICES = [
   { id: "standard", label: "", sl: "Dostava na naslov", en: "Delivery to the address", maxGrams: 4e4 },
   { id: "psd", label: "", sl: "GLS Paketomat / Paketna trgovina", en: "GLS Parcel Locker / Parcel Shop", maxGrams: 4e4, pickupPoint: true }
@@ -956,6 +1090,52 @@ function client3(cfg) {
       const latest = [...list].sort((x, y) => when(y) - when(x))[0];
       return [latest?.StatusDescription, latest?.DepotCity].filter(Boolean).join(" \u2014 ") || String(latest?.StatusCode ?? "");
     },
+    track: async ({ trackingNumbers }) => {
+      const answer = await glsCall(cfg, "GetParcelStatuses", { ParcelNumber: Number(trackingNumbers[0]), ReturnPOD: false, LanguageIsoCode: cfg.country === "HR" ? "HR" : "SL" });
+      const errors = errorsOf(answer, "GetParcelStatusErrors");
+      const list = Array.isArray(answer?.ParcelStatusList) ? answer.ParcelStatusList : [];
+      if (!list.length) {
+        if (errors.length) throw new GlsError(`GLS: ${describe(errors)}`, errors[0].ErrorCode);
+        return { state: "unknown", text: "" };
+      }
+      const when = (x) => Number(String(x?.StatusDate ?? "").match(/-?\d+/)?.[0] ?? 0);
+      const latest = [...list].sort((x, y) => when(y) - when(x))[0];
+      const code = String(latest?.StatusCode ?? "").replace(/^0+(?=\d)/, "");
+      const ms = when(latest);
+      return {
+        state: glsState(code),
+        text: [latest?.StatusDescription, latest?.DepotCity].filter(Boolean).join(" \u2014 ") || code,
+        code,
+        ...ms > 0 ? { at: new Date(ms).toISOString() } : {}
+      };
+    },
+    createReturn: async (r, opts = {}) => {
+      const en = opts.locale === "en";
+      const a = r.from;
+      const problems = [];
+      if (!a.name?.trim() || !a.street?.trim() || !a.postalCode?.trim() || !a.city?.trim()) problems.push(en ? "The customer\u2019s name and full address are needed." : "Potrebna sta ime in celoten naslov kupca.");
+      if (!a.phone?.trim()) problems.push(en ? "GLS needs the customer\u2019s phone for a return." : "GLS za vra\u010Dilo potrebuje telefon kupca.");
+      if (r.kind === "label" && cfg.country !== "SI") problems.push(en ? "GLS offers the return label for parcel shops (ShopReturn) in Slovenia only." : "Nalepko za vra\u010Dilo prek paketnega mesta (ShopReturn) GLS ponuja samo v Sloveniji.");
+      if (problems.length) throw new ShippingValidationError(problems, "gls");
+      const parcel = {
+        ClientNumber: cfg.clientNumber,
+        ClientReference: r.reference,
+        Count: Math.max(1, Math.trunc(r.parcels ?? 1)),
+        Content: r.note?.slice(0, 80) || void 0,
+        PickupDate: glsDate(r.pickupDate ? /* @__PURE__ */ new Date(`${r.pickupDate}T08:00:00`) : /* @__PURE__ */ new Date()),
+        PickupAddress: glsAddress({ ...a, country: a.country || cfg.country }),
+        DeliveryAddress: glsAddress({ ...cfg.sender, name: cfg.sender.name }),
+        ServiceList: [{ Code: r.kind === "pickup" ? "PRS" : "SRS" }]
+      };
+      const answer = await glsCall(cfg, "PrintLabels", { ParcelList: [parcel], ...printArgs });
+      const errors = errorsOf(answer, "PrintLabelsErrorList");
+      const info = Array.isArray(answer?.PrintLabelsInfoList) ? answer.PrintLabelsInfoList : [];
+      const parcelIds = info.map((i) => Number(i?.ParcelId)).filter((n) => n > 0);
+      const numbers = info.map((i) => i?.ParcelNumber != null ? String(i.ParcelNumber) : "").filter(Boolean);
+      if (!parcelIds.length || !numbers.length) throw new GlsError(`GLS ni sprejel vra\u010Dila${errors.length ? `: ${describe(errors)}` : "."}`, errors[0]?.ErrorCode);
+      const label = glsBytes(answer?.Labels) ?? void 0;
+      return { kind: r.kind, trackingNumber: numbers[0], trackingUrl: track(numbers[0]) || void 0, ref: parcelIds.join(","), ...label ? { label } : {} };
+    },
     pickupPoints: async () => {
       try {
         const own = glsPointsFromMasterData(await glsCall(cfg, "GetDeliveryPoints", { CountryIsoCode: cfg.country }, "MasterDataService"));
@@ -994,7 +1174,7 @@ var gls = () => {
     id: "gls",
     name: "GLS",
     homeCountry: "SI",
-    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: false, refresh: false, storeLabel: true, pickupPoints: true, pickupDelivery: true, status: true },
+    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: false, refresh: false, storeLabel: true, pickupPoints: true, pickupDelivery: true, status: true, returns: { label: true, pickup: true } },
     settings: [
       { name: "env", type: "select", env: "GLS_ENV", default: "production", label: { sl: "Okolje", en: "Environment" }, options: [{ label: "Produkcija (api.mygls)", value: "production" }, { label: "Test (api.test.mygls)", value: "test" }] },
       { name: "user", type: "text", env: "GLS_USER", required: true, label: { sl: "E-naslov za MyGLS", en: "MyGLS e-mail" }, help: { sl: "Enako kot za prijavo v MyGLS. API dostop mora vklopiti GLS.", en: "The same as the MyGLS login. API access has to be switched on by GLS." } },

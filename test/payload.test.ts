@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { memoryLabelStore, ShippingError, type Carrier, type CarrierClient, type CarrierShipment } from '../src'
+import { memoryLabelStore, ShippingError, ShippingValidationError, type Carrier, type CarrierClient, type CarrierShipment } from '../src'
 import { posta } from '../src/carriers/posta/index'
 import { dpd } from '../src/carriers/dpd/index'
 import { expressOne } from '../src/carriers/expressone/index'
@@ -137,6 +137,7 @@ describe('shippingPlugin config', () => {
     expect(orders.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual([
       'get /:id/shipping', 'post /:id/shipping', 'post /:id/shipping/refresh', 'get /:id/shipping/label', 'post /:id/shipping/cancel',
       'get /shipping/manifest', 'post /shipping/pickup', 'get /shipping/pickup-points',
+      'get /shipping/labels', 'get /shipping/test-label', 'post /:id/shipping/status', 'post /shipping/status-sync', 'post /:id/shipping/return', 'get /:id/shipping/return/label', 'post /:id/shipping/return/send',
     ])
     expect(pages.endpoints).toBeUndefined()
     expect(out.globals.map((g: any) => g.slug)).toEqual(['site', 'shipping-settings'])
@@ -149,7 +150,7 @@ describe('shippingPlugin config', () => {
     const tabs = g.fields[1].tabs
     expect(tabs.map((t: any) => t.name)).toEqual(['general', 'posta', 'dpd', 'expressone', 'email'])
     const postaTab = tabs[1].fields
-    expect(postaTab.filter((x: any) => x.name).map((x: any) => x.name)).toEqual(['enabled', 'env', 'user', 'pass', 'komitentId', 'pogodbaId', 'podruznicaId', 'postaId', 'codCode', 'codIban', 'intlParcelType', 'apiUrl'])
+    expect(postaTab.filter((x: any) => x.name).map((x: any) => x.name)).toEqual(['carrierTools', 'enabled', 'env', 'user', 'pass', 'komitentId', 'pogodbaId', 'podruznicaId', 'postaId', 'codCode', 'codIban', 'intlParcelType', 'apiUrl'])
     const env = postaTab.find((x: any) => x.name === 'env')
     expect(env.type).toBe('text')
     // Entered through a dropdown, stored as text: the options travel to the admin component.
@@ -168,7 +169,7 @@ describe('shippingPlugin config', () => {
     expect(tabs.every((t: any) => !t.admin?.condition)).toBe(true)
     const some = shippingPlugin({ mapOrder, carriers: [posta(), dpd()], settings: { enabledByDefault: ['posta'] } })(baseConfig()) as any
     expect(some.globals.at(-1).fields[0].admin.components.Field.clientProps.carriers.map((c: any) => c.on)).toEqual([true, false])
-    expect(some.globals.at(-1).fields[1].tabs[2].fields[0]).toMatchObject({ name: 'enabled', defaultValue: false })
+    expect(some.globals.at(-1).fields[1].tabs[2].fields[1]).toMatchObject({ name: 'enabled', defaultValue: false })
     expect(general[0].validate('dpd')).toBe(true)
     expect(general[0].validate('gls')).toMatch(/posta, dpd, expressone/)
     expect(general[0].admin.components.Field.clientProps.options).toEqual([{ label: 'Pošta Slovenije', value: 'posta' }, { label: 'DPD', value: 'dpd' }, { label: 'Express One', value: 'expressone' }])
@@ -547,6 +548,9 @@ describe('tracking e-mail', () => {
     expect(saved.body.html).toContain('background:#0044cc')
     expect(saved.body.html).toContain('Shranjeno ime')
     expect(saved.body.html).toContain('href="https://t/CE123456789SI"')
+    // What empty fields fall back to: the brand from code, the template's defaults, the sender from code.
+    expect(saved.body.defaults).toMatchObject({ brandName: { value: brand.name, source: 'code' }, radius: { value: '8', source: 'default' }, borderColor: { value: '#e5e7eb', source: 'default' }, replyTo: { value: 'code@shop.example', source: 'code' } })
+    expect(saved.body.defaults.bcc).toBeUndefined()
 
     // Unsaved form values win; an emptied field falls back to the brand from code; unknown keys are ignored.
     const live = await ask({ email: { brandName: 'Novo ime', primaryColor: '', from: 'Nov <nov@shop.example>', evil: '<script>' }, locale: 'de' })
@@ -562,7 +566,9 @@ describe('tracking e-mail', () => {
     const plain = harness({ carriers: [f.carrier], global: KEY, email: { brand } })
     const plainEp = plain.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
     const pres: Response = await plainEp.handler({ user: { id: 1 }, payload: { ...plain.payload, email: { defaultFromName: 'Shop', defaultFromAddress: 'no-reply@shop.example' } }, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({}) })
-    expect((await pres.json()).from).toBe('Shop <no-reply@shop.example>')
+    const pbody = await pres.json()
+    expect(pbody.from).toBe('Shop <no-reply@shop.example>')
+    expect(pbody.defaults.from).toEqual({ value: 'Shop <no-reply@shop.example>', source: 'site' })
     // No orders at all: made-up sample data.
     const empty = await ask({}, { id: 1 }, { ...h.payload, find: async () => ({ docs: [] }) })
     expect(empty.body).toMatchObject({ sample: true, orderNumber: null })
@@ -572,7 +578,7 @@ describe('tracking e-mail', () => {
     const own = harness({ carriers: [f.carrier], global: KEY, email: { render: (c: any) => ({ subject: 'Lastna', html: `<p>lastna ${c.trackingNumber} ${c.preview}</p>` }) } })
     const ownEp = own.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
     const res: Response = await ownEp.handler({ user: { id: 1 }, payload: own.payload, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({ email: { primaryColor: '#123456' } }) })
-    expect(await res.json()).toMatchObject({ subject: 'Lastna', html: '<p>lastna CE123456789SI true</p>', customTemplate: true })
+    expect(await res.json()).toMatchObject({ subject: 'Lastna', html: '<p>lastna CE123456789SI true</p>', customTemplate: true, defaults: { primaryColor: { value: '', source: 'template' }, logoUrl: { source: 'template' } } })
     const noticeOf = (x: any) => x.config.globals.at(-1).fields[1].tabs.at(-1).fields[0]
     expect(noticeOf(own)).toMatchObject({ name: 'emailNotice', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice', clientProps: { kind: 'template' } } } } })
     expect(noticeOf(h).type).toBe('row')
@@ -707,5 +713,283 @@ describe('credentials on the settings screen', () => {
     m.carrier.settings[0].type = 'secret'
     const masked = harness({ carriers: [m.carrier], global: { fake: { key: SECRET_MASK } } })
     expect((await masked.call('get', '/:id/shipping')).body.configured).toBe(false)
+  })
+})
+
+describe('settings screen tools', () => {
+  const root = (h: any, path: string) => h.config.endpoints.find((e: any) => e.path === path)
+  const ask = async (h: any, path: string, body?: any, user: any = { id: 1, email: 'admin@shop.example' }, payload: any = h.payload) => {
+    const res: Response = await root(h, path).handler({ user, payload, url: `http://localhost/api${path}`, headers: new Headers({ host: 'shop.example' }), i18n: { language: 'sl' }, json: async () => body ?? {} })
+    return { status: res.status, body: await res.json() }
+  }
+
+  it('carrier status: ready or what is missing, test mode, and where an empty field gets its value — never a secret', async () => {
+    const a = fakeCarrier('fake')
+    const b = fakeCarrier('other')
+    vi.stubEnv('OTHER_KEY', 'secret-from-env')
+    const h = harness({ carriers: [a.carrier, b.carrier], settings: { enabledByDefault: ['fake'] }, global: { fake: {}, other: { enabled: true, mode: 'b' } } })
+    expect((await ask(h, '/shipping/carrier-status', undefined, null)).status).toBe(403)
+    const { body } = await ask(h, '/shipping/carrier-status')
+    expect(body.carriers[0]).toMatchObject({ id: 'fake', enabled: true, configured: false, test: null, missing: [{ name: 'key', label: { sl: 'Ključ' } }], hints: { mode: { source: 'default', value: 'A' } } })
+    expect(body.carriers[1]).toMatchObject({ id: 'other', enabled: true, configured: true, test: true, missing: [], hints: { key: { source: 'env' } } })
+    expect(body.carriers[1].hints.key.value).toBeUndefined()
+    expect(body.carriers[1].hints.mode).toBeUndefined()
+    expect(JSON.stringify(body)).not.toContain('secret-from-env')
+    vi.unstubAllEnvs()
+
+    // A required field shows a star but is not a Payload `required` (the value may come from the environment).
+    const tab = h.config.globals.at(-1).fields[1].tabs[1].fields
+    expect(tab[0]).toMatchObject({ name: 'carrierTools', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#CarrierTools', clientProps: { carrier: 'fake', carrierName: 'FAKE', fields: ['key', 'mode'] } } } } })
+    expect(tab.find((f: any) => f.name === 'key')).toMatchObject({ label: { sl: 'Ključ *', en: 'Key *' } })
+    expect(tab.find((f: any) => f.name === 'key').required).toBeUndefined()
+    expect(tab.find((f: any) => f.name === 'mode').label).toEqual({ sl: 'Način', en: 'Mode' })
+  })
+
+  it('connection check: the form as it stands, an untouched secret keeps the saved one, failures come back as text', async () => {
+    const check = vi.fn(async () => 'FAKE test server accepted the credentials')
+    const f = fakeCarrier('fake', {}, { check })
+    const secret = 'payload-secret-for-tests'
+    const h = harness({ carriers: [f.carrier], global: { fake: { key: encryptSecret('saved-key', secret) } } })
+    expect((await ask(h, '/shipping/carrier-check', { carrier: 'fake' }, null)).status).toBe(403)
+    expect((await ask(h, '/shipping/carrier-check', { carrier: 'nope' })).body).toMatchObject({ ok: false })
+
+    // Untouched mask → the saved (decrypted) key; a changed dropdown is taken from the form.
+    expect((await ask(h, '/shipping/carrier-check', { carrier: 'fake', values: { key: SECRET_MASK, mode: 'b' } })).body).toEqual({ ok: true, test: true, message: 'FAKE test server accepted the credentials' })
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toEqual({ mode: 'b', key: 'saved-key' })
+    // A newly typed key is tried before it is saved.
+    await ask(h, '/shipping/carrier-check', { carrier: 'fake', values: { key: 'typed-key' } })
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ key: 'typed-key' })
+    // Emptied → nothing left to try.
+    expect((await ask(h, '/shipping/carrier-check', { carrier: 'fake', values: { key: '' } })).body).toMatchObject({ ok: false, message: 'Manjkajo podatki: Ključ', missing: [{ name: 'key' }] })
+    check.mockRejectedValueOnce(new Error('401 Unauthorized'))
+    expect((await ask(h, '/shipping/carrier-check', { carrier: 'fake', values: {} })).body).toEqual({ ok: false, message: '401 Unauthorized' })
+    expect(h.updates).toHaveLength(0)
+  })
+
+  it('test e-mail: sends the preview to one address, marked [TEST], without the Bcc', async () => {
+    const f = fakeCarrier('fake')
+    const h = harness({ carriers: [f.carrier], email: { brand: { name: 'Shop' }, bcc: 'archive@shop.example' }, global: { ...KEY, email: { from: 'Trgovina <info@shop.example>', primaryColor: '#0044cc' } } })
+    expect((await ask(h, '/shipping/email-test', { to: 'x@y.si' }, null)).status).toBe(403)
+    expect((await ask(h, '/shipping/email-test', { to: 'not an address' })).status).toBe(400)
+    const r = await ask(h, '/shipping/email-test', { to: 'me@shop.example', email: { primaryColor: '#aa0000' }, locale: 'en' })
+    expect(r.body).toEqual({ ok: true, sentTo: 'me@shop.example', from: 'Trgovina <info@shop.example>' })
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0]).toMatchObject({ to: 'me@shop.example', from: 'Trgovina <info@shop.example>' })
+    expect(h.sent[0].subject).toMatch(/^\[TEST\] /)
+    expect(h.sent[0].html).toContain('#aa0000')
+    expect(h.sent[0].bcc).toBeUndefined()
+    // No address given → the signed-in user's own.
+    expect((await ask(h, '/shipping/email-test', {})).body.sentTo).toBe('admin@shop.example')
+    // The order is not touched, and a failing mail server is reported.
+    expect(h.updates).toHaveLength(0)
+    const down = await ask(h, '/shipping/email-test', { to: 'me@shop.example' }, undefined, { ...h.payload, sendEmail: async () => { throw new Error('SMTP down') } })
+    expect(down).toMatchObject({ status: 502, body: { error: 'E-pošte ni bilo mogoče poslati: SMTP down' } })
+    for (let i = 0; i < 4; i++) await ask(h, '/shipping/email-test', { to: 'me@shop.example' })
+    expect((await ask(h, '/shipping/email-test', { to: 'me@shop.example' })).status).toBe(429)
+  })
+
+  it('logo from the media library and colour fields', async () => {
+    const f = fakeCarrier('fake')
+    const withMedia = () => ({ collections: [{ slug: 'orders', fields: [{ name: 'name', type: 'text' }] }, { slug: 'files', upload: true, fields: [] }, { slug: 'media', upload: true, fields: [] }] }) as any
+    const cfg = shippingPlugin({ mapOrder, carriers: [f.carrier], email: { brand: { name: 'Shop' } } })(withMedia()) as any
+    const emailTab = cfg.globals.at(-1).fields[1].tabs.at(-1).fields
+    expect(emailTab.find((x: any) => x.name === 'logo')).toMatchObject({ type: 'upload', relationTo: 'media' })
+    const colours = JSON.stringify(emailTab).match(/payload\/client#ColorField/g) ?? []
+    expect(colours).toHaveLength(9)
+    // Without an upload collection, or when switched off, there is no picker; a wrong name fails loudly.
+    const none = shippingPlugin({ mapOrder, carriers: [f.carrier] })(baseConfig()) as any
+    expect(JSON.stringify(none.globals.at(-1).fields)).not.toContain('"type":"upload"')
+    const off = shippingPlugin({ mapOrder, carriers: [f.carrier], settings: { mediaCollection: false } })(withMedia()) as any
+    expect(JSON.stringify(off.globals.at(-1).fields)).not.toContain('"type":"upload"')
+    expect((shippingPlugin({ mapOrder, carriers: [f.carrier], settings: { mediaCollection: 'files' } })(withMedia()) as any).globals.at(-1).fields[1].tabs.at(-1).fields.find((x: any) => x.name === 'logo').relationTo).toBe('files')
+    expect(() => shippingPlugin({ mapOrder, carriers: [f.carrier], settings: { mediaCollection: 'orders' } })(withMedia())).toThrow(/not an upload collection/)
+
+    // The picked file becomes an absolute logo URL and wins over the typed one.
+    const ep = cfg.endpoints.find((e: any) => e.path === '/shipping/email-preview')
+    const payload = {
+      secret: 's',
+      config: { serverURL: 'https://shop.example' },
+      collections: { orders: { config: cfg.collections[0] } },
+      findGlobal: async () => ({ fake: { key: 'k' }, email: { logo: 5, logoUrl: 'https://old.example/typed.png' } }),
+      find: async () => ({ docs: [] }),
+      findByID: async ({ collection, id }: any) => (collection === 'media' && id === 5 ? { id: 5, url: '/api/media/file/logo.png' } : Promise.reject(new Error('not found'))),
+    }
+    const call = async (body: any) => (await (await ep.handler({ user: { id: 1 }, payload, url: 'http://x', headers: new Headers(), i18n: { language: 'sl' }, json: async () => body })).json()).html as string
+    expect(await call({})).toContain('src="https://shop.example/api/media/file/logo.png"')
+    // Removed in the form → back to the typed URL; a file that no longer exists changes nothing.
+    expect(await call({ email: { logo: null } })).toContain('src="https://old.example/typed.png"')
+    expect(await call({ email: { logo: 99 } })).toContain('src="https://old.example/typed.png"')
+  })
+})
+
+describe('labels for several orders, kept labels, test label', () => {
+  it('joins the labels of the selected orders into one PDF and keeps a copy of every label', async () => {
+    const label = vi.fn(async () => a6())
+    const f = fakeCarrier('fake', {}, { label })
+    const h = harness({ carriers: [f.carrier], global: KEY })
+    h.db.set(8, { id: 8, name: 'Maja Kovač', email: 'maja@example.com' })
+    h.db.set(9, { id: 9, name: 'Brez pošiljke' })
+    const byId = async ({ id }: any) => structuredClone(h.db.get(Number(id)) ?? (() => { throw new Error('not found') })())
+    h.payload.findByID = byId as any
+    await h.call('post', '/:id/shipping', formBody)
+    h.db.set(8, { ...h.db.get(8), trackingNumber: 'TN8', shipping: { carrier: 'fake', status: 'ok', ref: 'REF-8', trackingNumbers: 'TN8' } })
+
+    expect((await h.call('get', '/shipping/labels')).status).toBe(400)
+    const out = await h.call('get', '/shipping/labels', undefined, '?ids=7,8,9,7&format=a6')
+    expect(out.res.headers.get('X-Labels-Printed')).toBe('2')
+    expect(out.res.headers.get('X-Labels-Skipped')).toBe('9')
+    expect((await PDFDocument.load(out.body)).getPageCount()).toBe(2)
+    // Four A6 labels per A4 sheet, across orders.
+    expect((await PDFDocument.load((await h.call('get', '/shipping/labels', undefined, '?ids=7,8&format=a4')).body)).getPageCount()).toBe(1)
+    // Each label was fetched from the carrier once; the second print came from the kept copies.
+    expect(label).toHaveBeenCalledTimes(2)
+    expect([...h.store.items.keys()].sort()).toEqual(['fake-TN1', 'fake-TN8'])
+    expect(h.db.get(8).shipping.labelPrintedAt).toBeTruthy()
+    // The single-order print uses the kept copy too.
+    await h.call('get', '/:id/shipping/label')
+    expect(label).toHaveBeenCalledTimes(2)
+
+    // archiveLabels: false → only once-only carriers are stored.
+    const off = harness({ carriers: [fakeCarrier('fake').carrier], global: KEY, archiveLabels: false })
+    await off.call('post', '/:id/shipping', formBody)
+    await off.call('get', '/:id/shipping/label')
+    expect(off.store.items.size).toBe(0)
+    expect((await harness({ carriers: [f.carrier], global: KEY, user: null }).call('get', '/shipping/labels', undefined, '?ids=7')).status).toBe(403)
+  })
+
+  it('test label: a sample in the asked format and margin, without a shipment', async () => {
+    const h = harness({ carriers: [fakeCarrier('fake').carrier], global: { ...KEY, general: { labelFormat: 'a6' } } })
+    const a6pdf = await h.call('get', '/shipping/test-label')
+    const size = (await PDFDocument.load(a6pdf.body)).getPage(0).getSize()
+    expect([Math.round(size.width), Math.round(size.height)]).toEqual([298, 420])
+    expect(Math.round((await PDFDocument.load((await h.call('get', '/shipping/test-label', undefined, '?format=a4&margin=5')).body)).getPage(0).getSize().width)).toBe(595)
+    expect(h.updates).toHaveLength(0)
+    const tab = h.config.globals.at(-1).fields[1].tabs[0].fields
+    expect(tab.find((x: any) => x.name === 'labelHelp')).toMatchObject({ type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#LabelHelp', clientProps: { collection: 'orders' } } } } })
+    // The bulk tool sits above the order list (and can be switched off).
+    expect(h.orders.admin.components.beforeListTable).toEqual([{ path: '@webnetsi/shipping-carriers/payload/client#BulkShipping', clientProps: { collection: 'orders' } }])
+    expect(harness({ carriers: [fakeCarrier('fake').carrier], bulk: false }).orders.admin).toBeUndefined()
+  })
+})
+
+describe('delivery status', () => {
+  const shippedOrder = { trackingNumber: 'TN1', shipping: { carrier: 'fake', status: 'ok', ref: 'REF-1', trackingNumbers: 'TN1', submittedAt: new Date().toISOString() } }
+
+  it('refreshes one order, stores state and text, and tells the project when it changes', async () => {
+    const track = vi.fn(async () => ({ state: 'out_for_delivery' as const, text: 'V dostavi — Ljubljana', code: '4' }))
+    const onDeliveryStatus = vi.fn(({ status }: any) => (status.state === 'delivered' ? { status: 'delivered' } : undefined))
+    const f = fakeCarrier('fake', { status: true }, { track })
+    const h = harness({ carriers: [f.carrier], global: KEY, hooks: { onDeliveryStatus } })
+    expect((await h.call('post', '/:id/shipping/status')).status).toBe(404)
+    h.db.set(7, { ...h.db.get(7), ...structuredClone(shippedOrder) })
+    expect((await h.call('post', '/:id/shipping/status')).body).toEqual({ ok: true, state: 'out_for_delivery', text: 'V dostavi — Ljubljana', at: null, changed: true })
+    expect(track).toHaveBeenCalledWith({ ref: 'REF-1', trackingNumbers: ['TN1'] })
+    expect(h.db.get(7).shipping).toMatchObject({ deliveryState: 'out_for_delivery', deliveryStatus: 'V dostavi — Ljubljana' })
+    expect(h.db.get(7).shipping.deliveredAt).toBeUndefined()
+    expect(onDeliveryStatus).toHaveBeenCalledWith(expect.objectContaining({ previous: { state: 'unknown', text: '' } }))
+    // Same answer again → not a change, the hook stays quiet.
+    expect((await h.call('post', '/:id/shipping/status')).body.changed).toBe(false)
+    expect(onDeliveryStatus).toHaveBeenCalledTimes(1)
+    // Delivered: the time is kept and what the hook returns is saved with it.
+    track.mockResolvedValueOnce({ state: 'delivered', text: 'Dostavljeno', at: '2026-12-18T09:30:00.000Z' } as any)
+    await h.call('post', '/:id/shipping/status')
+    expect(h.db.get(7)).toMatchObject({ status: 'delivered', shipping: { deliveryState: 'delivered', deliveredAt: '2026-12-18T09:30:00.000Z' } })
+
+    // A carrier with only the older text lookup still works; one with none says so.
+    const old = fakeCarrier('fake', { status: true }, { status: async () => 'HUB_SCAN' })
+    const h2 = harness({ carriers: [old.carrier], global: KEY })
+    h2.db.set(7, { ...h2.db.get(7), ...structuredClone(shippedOrder) })
+    expect((await h2.call('post', '/:id/shipping/status')).body).toMatchObject({ state: 'unknown', text: 'HUB_SCAN' })
+    const none = harness({ carriers: [fakeCarrier('fake').carrier], global: KEY })
+    none.db.set(7, { ...none.db.get(7), ...structuredClone(shippedOrder) })
+    expect(await none.call('post', '/:id/shipping/status')).toMatchObject({ status: 400, body: { error: 'Ta prevoznik ne omogoča preverjanja stanja dostave.' } })
+  })
+
+  it('sync for a cron job: needs the secret or a signed-in member of staff, checks open shipments, survives a failing one', async () => {
+    const track = vi.fn(async ({ trackingNumbers }: any) => {
+      if (trackingNumbers[0] === 'BAD') throw new ShippingError('carrier down')
+      return { state: 'delivered' as const, text: 'Dostavljeno' }
+    })
+    const f = fakeCarrier('fake', { status: true }, { track })
+    const h = harness({ carriers: [f.carrier], global: KEY, statusSync: { secret: 'cron-secret-123', batch: 10 } })
+    h.db.set(7, { ...h.db.get(7), ...structuredClone(shippedOrder) })
+    h.db.set(8, { id: 8, trackingNumber: 'BAD', shipping: { carrier: 'fake', status: 'ok', ref: 'R8', trackingNumbers: 'BAD' } })
+    h.db.set(9, { id: 9, trackingNumber: 'X', shipping: { carrier: 'gone', status: 'ok', ref: 'R9', trackingNumbers: 'X' } })
+    const wheres: any[] = []
+    h.payload.find = (async (args: any) => (wheres.push(args), { docs: [...h.db.values()].map((d) => structuredClone(d)) })) as any
+    const ep = h.orders.endpoints.find((e: any) => e.path === '/shipping/status-sync')
+    const run = async (auth?: string, user: any = null) => {
+      const res: Response = await ep.handler({ user, payload: h.payload, routeParams: {}, url: 'http://localhost/api/orders/shipping/status-sync', headers: new Headers(auth ? { authorization: auth } : {}), i18n: { language: 'sl' }, json: async () => ({}) })
+      return { status: res.status, body: await res.json() }
+    }
+    expect((await run()).status).toBe(403)
+    expect((await run('Bearer wrong-secret-123')).status).toBe(403)
+    const done = await run('Bearer cron-secret-123')
+    expect(done.body).toMatchObject({ ok: true, checked: 1, changed: 1, delivered: 1, skipped: 1, failed: 1 })
+    expect(done.body.errors[0]).toContain('#8: carrier down')
+    expect(h.db.get(7).shipping.deliveryState).toBe('delivered')
+    // The failing one is moved to the back of the queue, not left to block it.
+    expect(h.db.get(8).shipping.deliveryCheckedAt).toBeTruthy()
+    // Only open, recent shipments are asked for, least recently checked first.
+    expect(wheres[0]).toMatchObject({ limit: 10, sort: 'shipping.deliveryCheckedAt' })
+    expect(JSON.stringify(wheres[0].where)).toContain('"not_in":["delivered","returned","cancelled"]')
+    // Signed-in staff may run it by hand; without a secret configured the Bearer route is closed.
+    expect((await run(undefined, { id: 1 })).status).toBe(200)
+    const open = harness({ carriers: [f.carrier], global: KEY })
+    const openEp = open.orders.endpoints.find((e: any) => e.path === '/shipping/status-sync')
+    const r: Response = await openEp.handler({ user: null, payload: open.payload, routeParams: {}, url: 'http://x', headers: new Headers({ authorization: 'Bearer ' }), i18n: { language: 'sl' }, json: async () => ({}) })
+    expect(r.status).toBe(403)
+  })
+})
+
+describe('returns', () => {
+  it('creates a return with the shipping carrier, keeps the label, e-mails it to the customer', async () => {
+    const label = await a6()
+    const createReturn = vi.fn(async (r: any) => (r.kind === 'label' ? { kind: 'label' as const, trackingNumber: 'RET1', trackingUrl: 'https://t/RET1', ref: 'R-1', label } : { kind: 'pickup' as const, trackingNumber: '', ref: 'COL-1', note: 'Številko dodeli prevoznik.' }))
+    const afterReturn = vi.fn()
+    const f = fakeCarrier('fake', { returns: { label: true, pickup: true } }, { createReturn })
+    const sender = { name: 'Trgovina d.o.o.', street: 'Testna ulica 5', postalCode: '1000', city: 'Ljubljana', phone: '01 234 56 78' }
+    const h = harness({ carriers: [f.carrier], email: { brand: { name: 'Shop' }, locale: () => 'hr' }, hooks: { afterReturn }, global: { ...KEY, general: { sender }, email: { from: 'Trgovina <info@shop.example>', bcc: 'arhiv@shop.example' } } })
+    h.db.set(7, { ...h.db.get(7), trackingNumber: 'TN1', shipping: { carrier: 'fake', status: 'ok', ref: 'REF-1', trackingNumbers: 'TN1', weightGrams: 2400 } })
+    expect((await h.call('get', '/:id/shipping')).body).toMatchObject({ canReturn: true, hasShopAddress: true, canMailReturn: true })
+    expect((await h.call('get', '/:id/shipping/return/label')).status).toBe(404)
+
+    const made = await h.call('post', '/:id/shipping/return', { kind: 'label' })
+    expect(made.body).toMatchObject({ ok: true, kind: 'label', trackingNumber: 'RET1', hasLabel: true })
+    expect(createReturn.mock.calls[0][0]).toMatchObject({ kind: 'label', weightGrams: 2400, originalTrackingNumber: 'TN1', from: { name: 'Janez Novak', street: 'Prešernova ulica 12', postalCode: '4000', city: 'Kranj', country: 'SI', phone: '041111222' }, to: { name: 'Trgovina d.o.o.', street: 'Testna ulica 5' } })
+    expect(h.db.get(7).shipping).toMatchObject({ returnCarrier: 'fake', returnKind: 'label', returnNumber: 'RET1', returnRef: 'R-1', trackingNumbers: 'TN1' })
+    expect(afterReturn).toHaveBeenCalledTimes(1)
+    const pdfOut = await h.call('get', '/:id/shipping/return/label', undefined, '?format=a6')
+    expect(pdfOut.body.equals(label)).toBe(true)
+    expect(pdfOut.res.headers.get('Content-Disposition')).toContain('vracilo-RET1-a6.pdf')
+    // One return per order.
+    expect((await h.call('post', '/:id/shipping/return', { kind: 'pickup' })).status).toBe(409)
+
+    const mail = await h.call('post', '/:id/shipping/return/send')
+    expect(mail.body).toEqual({ ok: true, sentTo: 'janez@example.com' })
+    expect(h.sent[0]).toMatchObject({ to: 'janez@example.com', from: 'Trgovina <info@shop.example>', subject: 'Naljepnica za povrat – narudžba #7' })
+    expect(h.sent[0].text).toContain('RET1')
+    expect(h.sent[0].attachments[0]).toMatchObject({ filename: 'naljepnica-za-povrat-RET1.pdf', contentType: 'application/pdf' })
+    expect(h.sent[0].bcc).toBeUndefined()
+    expect(h.db.get(7).shipping.returnEmailSentAt).toBeTruthy()
+  })
+
+  it('a collection has no label; unsupported kinds, carriers without returns and validation problems are refused in words', async () => {
+    const createReturn = vi.fn(async () => ({ kind: 'pickup' as const, trackingNumber: '', ref: 'COL-1' }))
+    const f = fakeCarrier('fake', { returns: { pickup: true } }, { createReturn })
+    const h = harness({ carriers: [f.carrier], global: KEY })
+    h.db.set(7, { ...h.db.get(7), trackingNumber: 'TN1', shipping: { carrier: 'fake', status: 'ok', ref: 'REF-1', trackingNumbers: 'TN1' } })
+    expect(await h.call('post', '/:id/shipping/return', { kind: 'label' })).toMatchObject({ status: 400, body: { error: 'Ta prevoznik ne omogoča te vrste vračila.' } })
+    expect((await h.call('post', '/:id/shipping/return', { kind: 'pickup', pickupDate: '2026-12-21' })).body).toMatchObject({ ok: true, kind: 'pickup', trackingNumber: '', ref: 'COL-1', hasLabel: false })
+    expect((createReturn.mock.calls[0] as any)[0]).toMatchObject({ kind: 'pickup', pickupDate: '2026-12-21', weightGrams: 2400 })
+    expect((await h.call('get', '/:id/shipping/return/label')).status).toBe(404)
+    expect((await h.call('post', '/:id/shipping/return/send')).status).toBe(404)
+
+    const none = harness({ carriers: [fakeCarrier('fake').carrier], global: KEY })
+    expect(await none.call('post', '/:id/shipping/return', { kind: 'label', carrier: 'fake' })).toMatchObject({ status: 400, body: { error: 'Ta prevoznik ne omogoča vračil prek svojega servisa.' } })
+    const picky = fakeCarrier('fake', { returns: { label: true } }, { createReturn: async () => { throw new ShippingValidationError(['Manjka telefon kupca.'], 'fake') } })
+    expect(await harness({ carriers: [picky.carrier], global: KEY }).call('post', '/:id/shipping/return', { kind: 'label', carrier: 'fake' })).toMatchObject({ status: 400, body: { error: 'Manjka telefon kupca.' } })
+    // Switched off → the endpoints are not there.
+    expect(harness({ carriers: [f.carrier], returns: false }).orders.endpoints.some((e: any) => e.path.includes('/return'))).toBe(false)
   })
 })

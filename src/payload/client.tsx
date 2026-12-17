@@ -50,6 +50,26 @@ const T = {
     cancelConfirm: (n: string) => `Prekličem pošiljko ${n} pri prevozniku? Nalepka postane neveljavna.`,
     cancelling: 'Preklicujem …',
     cancel: 'Prekliči pošiljko',
+    delivery: 'Stanje dostave',
+    deliveryNone: 'še ni preverjeno',
+    checked: 'preverjeno',
+    refreshStatus: 'Osveži stanje',
+    refreshing: 'Preverjam …',
+    statusDone: 'Stanje dostave je osveženo.',
+    states: { created: 'Oddano prevozniku', in_transit: 'Na poti', out_for_delivery: 'V dostavi', ready_for_pickup: 'Čaka na prevzem', delivered: 'Dostavljeno', returned: 'Vrnjeno pošiljatelju', problem: 'Težava pri dostavi', cancelled: 'Preklicano', unknown: 'Neznano' } as Record<string, string>,
+    returnTitle: 'Vračilo',
+    returnLabel: 'Ustvari nalepko za vračilo',
+    returnPickup: 'Naroči prevzem pri kupcu',
+    returnLabelConfirm: 'Ustvarim nalepko za vračilo pri prevozniku? Kupec jo nalepi na paket in ga odda na prevzemnem mestu.',
+    returnPickupConfirm: 'Naročim prevzem paketa pri kupcu? Kurir pride na kupčev naslov.',
+    returnCreating: 'Ustvarjam …',
+    returnDone: 'Vračilo je ustvarjeno.',
+    returnKinds: { label: 'nalepka za kupca', pickup: 'prevzem pri kupcu' } as Record<string, string>,
+    returnPrint: 'Nalepka za vračilo (PDF)',
+    returnSend: 'Pošlji nalepko kupcu',
+    returnSent: 'Nalepka za vračilo je poslana kupcu.',
+    returnSentOn: '✓ Nalepka poslana kupcu',
+    returnNoNumber: 'številko dodeli prevoznik ob prevzemu',
     processing: 'Prevoznik podatke še obdeluje',
     checking: 'Preverjam …',
     check: 'Preveri status',
@@ -133,6 +153,26 @@ const T = {
     cancelConfirm: (n: string) => `Cancel shipment ${n} at the carrier? The label becomes void.`,
     cancelling: 'Cancelling …',
     cancel: 'Cancel shipment',
+    delivery: 'Delivery status',
+    deliveryNone: 'not checked yet',
+    checked: 'checked',
+    refreshStatus: 'Refresh status',
+    refreshing: 'Checking …',
+    statusDone: 'The delivery status is refreshed.',
+    states: { created: 'Handed to the carrier', in_transit: 'In transit', out_for_delivery: 'Out for delivery', ready_for_pickup: 'Waiting for collection', delivered: 'Delivered', returned: 'Returned to sender', problem: 'Delivery problem', cancelled: 'Cancelled', unknown: 'Unknown' } as Record<string, string>,
+    returnTitle: 'Return',
+    returnLabel: 'Create a return label',
+    returnPickup: 'Order a collection from the customer',
+    returnLabelConfirm: 'Create a return label at the carrier? The customer sticks it on the parcel and hands it in at a drop-off point.',
+    returnPickupConfirm: 'Order a collection at the customer\u2019s address? A courier will call there.',
+    returnCreating: 'Creating …',
+    returnDone: 'The return is created.',
+    returnKinds: { label: 'label for the customer', pickup: 'collection from the customer' } as Record<string, string>,
+    returnPrint: 'Return label (PDF)',
+    returnSend: 'E-mail the label to the customer',
+    returnSent: 'The return label was e-mailed to the customer.',
+    returnSentOn: '✓ Label e-mailed to the customer',
+    returnNoNumber: 'the carrier assigns the number at collection',
     processing: 'The carrier is still processing the data',
     checking: 'Checking …',
     check: 'Check status',
@@ -575,6 +615,66 @@ export function ShippingPanel({ className, styles }: ShippingPanelProps = {}) {
               {data.trackingNote && <p className="wps-mut">{data.trackingNote}</p>}
             </div>
           )}
+          {(shippedWith?.capabilities?.status || p.deliveryState) && (
+            <div className="wps-mail">
+              <p>
+                {t.delivery}: <strong>{p.deliveryState ? (t.states[p.deliveryState] ?? p.deliveryState) : t.deliveryNone}</strong>
+                {p.deliveryStatus ? ` — ${p.deliveryStatus}` : ''}
+                {p.deliveryCheckedAt ? ` (${t.checked} ${when(p.deliveryCheckedAt)})` : ''}
+              </p>
+              {shippedWith?.capabilities?.status && (
+                <button type="button" className="wps-btn" disabled={!!busy} onClick={() => act('status', `${api}/status`, { method: 'POST' }, t.statusDone)}>
+                  {busy === 'status' ? t.refreshing : t.refreshStatus}
+                </button>
+              )}
+            </div>
+          )}
+          {data.canReturn && (p.returnRef || p.returnNumber) ? (
+            <div className="wps-mail">
+              <p>
+                {t.returnTitle}: <strong>{p.returnNumber || t.returnNoNumber}</strong> · {data.carrierNames?.[p.returnCarrier] ?? p.returnCarrier} · {t.returnKinds[p.returnKind] ?? p.returnKind} · {when(p.returnCreatedAt)}
+                {p.returnEmailSentAt ? ` · ${t.returnSentOn} ${when(p.returnEmailSentAt)}` : ''}
+              </p>
+              {p.returnKind === 'label' && (
+                <div className="wps-actions">
+                  <a className="wps-btn" href={`${api}/return/label?format=${fmt}`} target="_blank" rel="noreferrer">
+                    {t.returnPrint}
+                  </a>
+                  {data.canMailReturn && recipient && (
+                    <button type="button" className="wps-btn" disabled={!!busy} onClick={() => act('returnMail', `${api}/return/send`, { method: 'POST' }, t.returnSent)}>
+                      {busy === 'returnMail' ? t.sending : t.returnSend}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : data.canReturn && (shippedWith?.capabilities?.returns?.label || shippedWith?.capabilities?.returns?.pickup) ? (
+            <div className="wps-mail">
+              <p className="wps-mut">{t.returnTitle}</p>
+              <div className="wps-actions">
+                {shippedWith.capabilities.returns.label && (
+                  <button
+                    type="button"
+                    className="wps-btn"
+                    disabled={!!busy}
+                    onClick={() => window.confirm(t.returnLabelConfirm) && act('return', `${api}/return`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'label' }) }, t.returnDone)}
+                  >
+                    {busy === 'return' ? t.returnCreating : t.returnLabel}
+                  </button>
+                )}
+                {shippedWith.capabilities.returns.pickup && (
+                  <button
+                    type="button"
+                    className="wps-btn"
+                    disabled={!!busy}
+                    onClick={() => window.confirm(t.returnPickupConfirm) && act('return', `${api}/return`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'pickup' }) }, t.returnDone)}
+                  >
+                    {busy === 'return' ? t.returnCreating : t.returnPickup}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : null}
           <button
             type="button"
             className="wps-btn wps-danger"
@@ -839,6 +939,7 @@ export function ShippingPanel({ className, styles }: ShippingPanelProps = {}) {
   )
 }
 
-export { AddressSearch, CarrierSwitches, type CarrierSwitchesProps, EmailPreview, EmailTemplateNotice, SettingSelect, type AddressSearchProps, type EmailPreviewProps, type EmailTemplateNoticeProps, type SettingSelectProps } from './settingsFields'
+export { BulkShipping, type BulkShippingProps } from './bulk'
+export { AddressSearch, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, LabelHelp, type LabelHelpProps, EmailTemplateNotice, SettingSelect, type AddressSearchProps, type EmailPreviewProps, type EmailTemplateNoticeProps, type SettingSelectProps } from './settingsFields'
 
 export default ShippingPanel

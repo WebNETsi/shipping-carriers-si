@@ -1,8 +1,8 @@
 import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { phoneInternational, phoneNational, settingsFromEnv, mergeSettings, splitStreet, type ShipmentRequest } from '../src'
-import { dpd, DpdError, dpdImportParams } from '../src/carriers/dpd/index'
-import { createExpressOneConfig, expressOne, expressOneCreateBody, expressOneDryRun, ExpressOneError } from '../src/carriers/expressone/index'
+import { dpd, DpdError, dpdImportParams, dpdState } from '../src/carriers/dpd/index'
+import { createExpressOneConfig, expressOne, expressOneCreateBody, expressOneDryRun, ExpressOneError, expressOneState } from '../src/carriers/expressone/index'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -316,5 +316,73 @@ describe('express one', () => {
     expect(err).toBeInstanceOf(ExpressOneError)
     expect(err.code).toBe(7000)
     expect(expressOne().connect({ apiKey: 'K' }).trackingUrl('X')).toBe('')
+  })
+})
+
+describe('dpd — delivery status and returns', () => {
+  const customer = { name: 'Janez Novak', street: 'Celovška cesta 492', postalCode: '1000', city: 'Ljubljana', country: 'SI', phone: '041 223 441', email: 'janez@example.com' }
+
+  it('maps DPD\u2019s statuses to delivery states', async () => {
+    expect(dpdState('DELIVERED')).toBe('delivered')
+    expect(dpdState('OUT_FOR_DELIVERY')).toBe('out_for_delivery')
+    expect(dpdState('DELIVERED_BY_DRIVER_TO_DPD_PARCELSHOP')).toBe('ready_for_pickup')
+    expect(dpdState('Return to sender')).toBe('returned')
+    expect(dpdState('Inbound exception')).toBe('problem')
+    expect(dpdState('HUB_SCAN')).toBe('in_transit')
+    expect(dpdState('CANCELLED_SENT')).toBe('cancelled')
+    expect(dpdState('SOMETHING_NEW')).toBe('unknown')
+    const { client, calls } = fakeDpd(() => ({ parcel_status: 'DELIVERED' }))
+    expect(await client.track!({ ref: '16965010000073', trackingNumbers: ['16965010000073'] })).toEqual({ state: 'delivered', text: 'DELIVERED', code: 'DELIVERED' })
+    expect(calls[0]).toMatchObject({ route: 'parcel/status', method: 'GET' })
+    expect(dpd().capabilities.returns).toEqual({ label: true, pickup: true })
+  })
+
+  it('return label: the customer becomes the sender (parcel/import/return), then the label is printed', async () => {
+    const label = await labelPdf()
+    const { client, calls } = fakeDpd((route) => (route === 'parcel/import/return' ? { status: 'ok', errlog: null, pl_number: ['16965004432306'] } : label))
+    const r = await client.createReturn!({ kind: 'label', from: customer, weightGrams: 1500, reference: 'Vracilo 1024' })
+    expect(r).toMatchObject({ kind: 'label', trackingNumber: '16965004432306', ref: '16965004432306' })
+    expect(r.label!.equals(label)).toBe(true)
+    expect(Object.fromEntries(calls[0].params)).toEqual({ name1: 'Janez Novak', street: 'Celovška cesta', rPropNum: '492', city: 'Ljubljana', country: 'SI', pcode: '1000', email: 'janez@example.com', phone: '38641223441', weight: '1.5', num_of_parcel: '1', order_number: 'Vracilo 1024' })
+    expect(calls[1]).toMatchObject({ route: 'parcel/print' })
+    expect(calls[1].params.get('parcels')).toBe('16965004432306')
+    await expect(fakeDpd(() => ({ status: 'err', errlog: 'Invalid postal code', pl_number: null })).client.createReturn!({ kind: 'label', from: customer, weightGrams: 1000, reference: 'x' })).rejects.toThrow(/Invalid postal code/)
+    await expect(client.createReturn!({ kind: 'label', from: { ...customer, street: 'Gozd Martuljek' }, weightGrams: 1000, reference: 'x' })).rejects.toThrow(/hišno številko/)
+  })
+
+  it('collection at the customer: a collection request from the customer to the shop; the number comes later', async () => {
+    const { client, calls } = fakeDpd(() => ({ status: 'OK', errlog: null, reference: '[ESa4e5f77c06364fa181fae458ee7bcfe0]', code: 0 }))
+    const shop = { name: 'Podjetje d.o.o.', street: 'Celovška cesta 492', postalCode: '1000', city: 'Ljubljana', phone: '030 111 222', email: 'info@podjetje.si' }
+    const r = await client.createReturn!({ kind: 'pickup', from: customer, to: shop, weightGrams: 5000, reference: 'Ref:12345', pickupDate: '2026-12-21' })
+    expect(r).toMatchObject({ kind: 'pickup', trackingNumber: '', ref: 'ESa4e5f77c06364fa181fae458ee7bcfe0' })
+    expect(r.note).toContain('na dan prevzema')
+    expect(calls[0].route).toBe('collection_request/import')
+    expect(Object.fromEntries(calls[0].params)).toMatchObject({ cname: 'Janez Novak', cstreet: 'Celovška cesta', cPropertyNumber: '492', ccity: 'Ljubljana', cpostal: '1000', ccountry: 'SI', cphone: '38641223441', info1: 'Ref:12345', rname: 'Podjetje d.o.o.', rstreet: 'Celovška cesta', rPropertyNumber: '492', rpostal: '1000', rcountry: 'SI', rphone: '38630111222', num_of_parcel: '1', weight: '5.0', pickup_date: '20261221' })
+    // Without the shop's address there is nowhere to deliver to.
+    await expect(client.createReturn!({ kind: 'pickup', from: customer, weightGrams: 5000, reference: 'x' })).rejects.toThrow(/naslov trgovine/)
+  })
+})
+
+describe('express one — delivery status', () => {
+  it('reads the latest scan event; the state comes from the wording', async () => {
+    expect(expressOneState('Pošiljka je dostavljena')).toBe('delivered')
+    expect(expressOneState('Pošiljka ni bila dostavljena')).toBe('problem')
+    expect(expressOneState('Shipment is out for delivery')).toBe('out_for_delivery')
+    expect(expressOneState('Vrnjeno pošiljatelju')).toBe('returned')
+    expect(expressOneState('Sprejeto v skladišče')).toBe('in_transit')
+    expect(expressOneState('')).toBe('unknown')
+    const calls: string[] = []
+    const fetchImpl = (async (url: any) => {
+      calls.push(String(url))
+      return new Response(JSON.stringify({ status: 0, data: { events: [
+        { timeOfScan: '2026-12-17T08:00:00Z', statusID: 10, statusName: 'IN', statusDescription: 'Sprejeto v skladišče' },
+        { timeOfScan: '2026-12-18T10:30:00Z', statusID: 40, statusName: 'DELIVERED', statusDescription: 'Pošiljka je dostavljena', statusDescriptionEN: 'Delivered' },
+      ] } }), { status: 200 })
+    }) as unknown as typeof fetch
+    const client = expressOne().connect({ apiKey: 'k' }, { fetch: fetchImpl })
+    expect(await client.track!({ ref: '123456', trackingNumbers: ['X'] })).toEqual({ state: 'delivered', text: 'Pošiljka je dostavljena', code: '40', at: '2026-12-18T10:30:00.000Z' })
+    expect(calls[0]).toContain('shipmentbyid')
+    expect(calls[0]).toContain('shipmentId=123456')
+    expect(expressOne().capabilities.returns).toBeUndefined()
   })
 })

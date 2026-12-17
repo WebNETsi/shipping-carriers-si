@@ -1,4 +1,4 @@
-import { C as Carrier } from '../../types-CHkUOpgg.js';
+import { C as Carrier } from '../../types-BX1N5-0j.js';
 import { a as LabelFormat } from '../../labels-C2Nlp_IH.js';
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
 

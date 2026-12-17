@@ -119,6 +119,62 @@ type PickupRequest = {
     /** Limit the pickup to these shipments, where the carrier supports it. */
     refs?: string[];
 };
+/** Where a parcel is, in terms every carrier can be mapped to. `unknown` = the carrier's wording could not be placed. */
+type DeliveryState = 'created' | 'in_transit' | 'out_for_delivery' | 'ready_for_pickup' | 'delivered' | 'returned' | 'problem' | 'cancelled' | 'unknown';
+declare const DELIVERY_STATES: DeliveryState[];
+/** States after which a parcel is no longer asked about. */
+declare const FINAL_DELIVERY_STATES: DeliveryState[];
+type TrackingStatus = {
+    state: DeliveryState;
+    /** The status as the carrier words it. */
+    text: string;
+    /** The carrier's own code, when it has one. */
+    code?: string;
+    /** When the carrier recorded it (ISO), when it says. */
+    at?: string;
+};
+/**
+ * A return: the customer sends goods back to the shop.
+ *  - `label`  — a label the customer puts on the parcel and hands in at the carrier's point
+ *  - `pickup` — the courier collects the parcel at the customer's address
+ */
+type ReturnRequest = {
+    kind: 'label' | 'pickup';
+    /** The customer: who sends the parcel back. */
+    from: Address;
+    /** The shop: where it goes. Carriers that know it from the account ignore it. */
+    to?: {
+        name: string;
+        street: string;
+        postalCode: string;
+        city: string;
+        country?: string;
+        contact?: string;
+        phone?: string;
+        email?: string;
+    };
+    weightGrams: number;
+    parcels?: number;
+    /** Your reference, e.g. the order number. */
+    reference: string;
+    /** Tracking number of the parcel being returned, when known. */
+    originalTrackingNumber?: string;
+    /** Preferred collection day (YYYY-MM-DD) for `pickup`. */
+    pickupDate?: string;
+    note?: string;
+};
+type ReturnResult = {
+    kind: 'label' | 'pickup';
+    /** Empty when the carrier assigns the number later (DPD collection requests: on the day of collection). */
+    trackingNumber: string;
+    trackingUrl?: string;
+    /** The carrier's handle for the return (parcel ids, a collection reference). */
+    ref: string;
+    /** The label as an A6 PDF, for `label` returns (and pickups where the carrier hands one out). */
+    label?: Buffer;
+    /** Something the staff should know, in the requested language. */
+    note?: string;
+};
 type CarrierCapabilities = {
     cod: boolean;
     declaredValue: boolean;
@@ -138,6 +194,11 @@ type CarrierCapabilities = {
     /** Delivery to a parcel shop / locker is possible (the carrier has a service with `pickupPoint: true`). */
     pickupDelivery?: boolean;
     status: boolean;
+    /** Returns the carrier can create through its service. Absent = none. */
+    returns?: {
+        label?: boolean;
+        pickup?: boolean;
+    };
 };
 /** One setting a carrier needs. Drives the Payload settings screen and `settingsFromEnv()`. */
 type SettingField = {
@@ -204,6 +265,12 @@ type CarrierClient = {
     cancelPickup?(ref: string): Promise<void>;
     /** Latest tracking status as the carrier words it. */
     status?(trackingNumber: string): Promise<string>;
+    /** Latest tracking status with a state the package understands. Preferred over `status` when present. */
+    track?(shipment: ShipmentHandle): Promise<TrackingStatus>;
+    /** Create a return (see `capabilities.returns`). */
+    createReturn?(req: ReturnRequest, opts?: {
+        locale?: Locale;
+    }): Promise<ReturnResult>;
     pickupPoints?(): Promise<PickupPoint[]>;
     /** Verifies the credentials without creating anything. Returns a short description of what answered. */
     check(): Promise<string>;
@@ -230,4 +297,4 @@ declare function mergeSettings(base: CarrierSettings, overrides: CarrierSettings
 /** True when every `required` setting has a value. */
 declare const hasRequired: (carrier: Pick<Carrier, "settings">, s: CarrierSettings) => boolean;
 
-export { type Address as A, type Carrier as C, type Locale as L, type OptionDef as O, type PickupPoint as P, type ServiceDef as S, type ShipmentRequest as a, type CarrierCapabilities as b, type CarrierClient as c, type CarrierSettings as d, type CarrierShipment as e, type PickupRequest as f, type SettingField as g, type ShipmentHandle as h, type ShipmentParcel as i, hasRequired as j, mergeSettings as m, settingsFromEnv as s };
+export { type Address as A, type Carrier as C, type DeliveryState as D, FINAL_DELIVERY_STATES as F, type Locale as L, type OptionDef as O, type PickupPoint as P, type ReturnRequest as R, type ServiceDef as S, type TrackingStatus as T, type ShipmentRequest as a, type CarrierCapabilities as b, type CarrierClient as c, type CarrierSettings as d, type CarrierShipment as e, DELIVERY_STATES as f, type PickupRequest as g, type ReturnResult as h, type SettingField as i, type ShipmentHandle as j, type ShipmentParcel as k, hasRequired as l, mergeSettings as m, settingsFromEnv as s };

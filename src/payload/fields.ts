@@ -49,6 +49,24 @@ export const CARRIER_SWITCHES_COMPONENT = '@webnetsi/shipping-carriers/payload/c
 export const carrierSwitchesField = (carriers: { id: string; name: string; on: boolean; tab: number }[], name = 'carrierSwitches'): Field =>
   ({ name, type: 'ui', admin: { components: { Field: { path: CARRIER_SWITCHES_COMPONENT, clientProps: { carriers } } } } }) as Field
 
+export const CARRIER_TOOLS_COMPONENT = '@webnetsi/shipping-carriers/payload/client#CarrierTools'
+export const COLOR_COMPONENT = '@webnetsi/shipping-carriers/payload/client#ColorField'
+
+/** Status, test-mode warning and "check the connection" at the top of a carrier's tab. */
+export const carrierToolsField = (carrier: string, carrierName: string, fields: string[], name = 'carrierTools'): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: CARRIER_TOOLS_COMPONENT, clientProps: { carrier, carrierName, fields } } } } }) as Field
+
+/** A colour stored as text (#rrggbb or any CSS colour), entered by typing or through a swatch. */
+export const colorField = (args: { name: string; label: L; description?: L }): Field =>
+  ({ name: args.name, type: 'text', label: args.label, admin: { ...(args.description ? { description: args.description } : {}), components: { Field: { path: COLOR_COMPONENT } } } }) as Field
+
+export const LABEL_HELP_COMPONENT = '@webnetsi/shipping-carriers/payload/client#LabelHelp'
+export const BULK_COMPONENT = '@webnetsi/shipping-carriers/payload/client#BulkShipping'
+
+/** Pictures of the label formats and a test print, under the label settings. */
+export const labelHelpField = (collection: string, name = 'labelHelp'): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: LABEL_HELP_COMPONENT, clientProps: { collection } } } } }) as Field
+
 export const EMAIL_NOTICE_COMPONENT = '@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice'
 
 /**
@@ -136,6 +154,26 @@ export const shippingGroupField = (name = 'shipping'): Field => ({
       ],
     },
     { name: 'error', type: 'textarea', label: { sl: 'Napaka prevoznika', en: 'Carrier error' } },
+    {
+      type: 'row',
+      fields: [
+        { name: 'deliveryState', type: 'text', label: { sl: 'Stanje dostave (oznaka)', en: 'Delivery state (code)' }, admin: { width: '25%' } },
+        { name: 'deliveryStatus', type: 'text', label: { sl: 'Stanje dostave', en: 'Delivery status' }, admin: { width: '25%' } },
+        { name: 'deliveryCheckedAt', type: 'date', index: true, label: { sl: 'Stanje preverjeno', en: 'Status checked' }, admin: { width: '25%', ...dt } },
+        { name: 'deliveredAt', type: 'date', label: { sl: 'Dostavljeno', en: 'Delivered' }, admin: { width: '25%', ...dt } },
+      ],
+    },
+    {
+      type: 'row',
+      fields: [
+        { name: 'returnCarrier', type: 'text', label: { sl: 'Vračilo: prevoznik', en: 'Return: carrier' }, admin: { width: '20%' } },
+        { name: 'returnKind', type: 'text', label: { sl: 'Vračilo: vrsta', en: 'Return: kind' }, admin: { width: '20%' } },
+        { name: 'returnNumber', type: 'text', label: { sl: 'Vračilo: številka', en: 'Return: number' }, admin: { width: '20%' } },
+        { name: 'returnRef', type: 'text', label: { sl: 'Vračilo: oznaka', en: 'Return: reference' }, admin: { width: '20%' } },
+        { name: 'returnCreatedAt', type: 'date', label: { sl: 'Vračilo ustvarjeno', en: 'Return created' }, admin: { width: '20%', ...dt } },
+      ],
+    },
+    { name: 'returnEmailSentAt', type: 'date', label: { sl: 'Nalepka za vračilo poslana kupcu', en: 'Return label e-mailed' }, admin: dt },
   ],
 })
 
@@ -161,6 +199,8 @@ export const shippingPanelField = (name = 'shippingPanel', options: ShippingPane
   name,
   type: 'ui',
   admin: {
+    // The panel is for the order screen; as a list column it would only say "<No Shipping Panel>".
+    disableListColumn: true,
     components: {
       Field:
         options.className || options.styles === false

@@ -19,7 +19,7 @@ export const resolveOptions = (o: ShippingPluginOptions): ResolvedOptions => ({
   settings:
     o.settings === false
       ? null
-      : { slug: (typeof o.settings === 'object' && o.settings?.slug) || SETTINGS_SLUG, group: typeof o.settings === 'object' ? o.settings?.group : undefined, access: typeof o.settings === 'object' ? o.settings?.access : undefined, enabledByDefault: typeof o.settings === 'object' && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : undefined },
+      : { slug: (typeof o.settings === 'object' && o.settings?.slug) || SETTINGS_SLUG, group: typeof o.settings === 'object' ? o.settings?.group : undefined, access: typeof o.settings === 'object' ? o.settings?.access : undefined, enabledByDefault: typeof o.settings === 'object' && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : undefined, mediaCollection: typeof o.settings === 'object' && typeof o.settings?.mediaCollection === 'string' ? o.settings.mediaCollection : undefined },
   checkout:
     o.checkout === false
       ? null
@@ -29,6 +29,14 @@ export const resolveOptions = (o: ShippingPluginOptions): ResolvedOptions => ({
         })(),
   labelStore: o.labelStore ?? fileLabelStore(),
   updateContext: o.updateContext ?? { shippingUpdate: true },
+  archiveLabels: o.archiveLabels !== false,
+  statusSync: {
+    secret: String(o.statusSync?.secret ?? process.env.SHIPPING_CRON_SECRET ?? ''),
+    batch: Math.min(500, Math.max(1, Math.round(Number(o.statusSync?.batch) || 50))),
+    maxAgeDays: Math.min(365, Math.max(1, Math.round(Number(o.statusSync?.maxAgeDays) || 30))),
+  },
+  returns: o.returns !== false,
+  bulk: o.bulk !== false,
   locale: o.locale ?? 'auto',
   fields: {
     group: o.fields?.group || 'shipping',

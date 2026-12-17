@@ -9,7 +9,7 @@ The plugin adds a Payload **global** — *Nastavitve dostave* / *Shipping settin
 | *(above the tabs)* | A switch per carrier |
 | **Splošno** (General) | Default carrier · label format (a5 / a6 / a4) · margin around the label · sender address (used when ordering a courier pickup) |
 | **One tab per carrier** | "Use this carrier" switch + that carrier's settings — see [carriers.md](carriers.md) — and its checkout price lists (door, pickup point) — see [checkout.md](checkout.md) |
-| **E-pošta** (E-mail) | Brand name, shop URL, logo URL and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC · a live preview of the tracking e-mail |
+| **E-pošta** (E-mail) | Brand name, shop URL, logo (media library or URL) and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC · a live preview of the tracking e-mail |
 
 The tabs are built from the `carriers` you pass to the plugin: a project with only `posta()` has only the Pošta tab.
 
@@ -31,6 +31,18 @@ Choices (environment, label format, default carrier, zone countries, …) are en
 
 The sender address (and GLS's sender address) has an address search above it, backed by the Slovenian Register of Addresses (GURS): pick a result and street, postal code and city are filled in.
 
+## Checking a carrier from the screen
+
+Each carrier's tab starts with a small panel:
+
+- **Status** — "Pripravljen" (ready), "Manjkajo podatki: …" (naming the missing required fields) or a note that a password must be entered again after the encryption key changed. The switch above the tabs shows the same. The status is for the *saved* settings.
+- **Testno okolje** — a warning while the carrier points at its test server.
+- **Preveri povezavo** — tries the credentials as they stand in the form, unsaved entries included, against the carrier (the same harmless call as `shipping-carriers check`) and shows the carrier's answer or error. Nothing is saved or shipped.
+
+Required fields carry a star. An empty field shows in grey where its value comes from instead: "Iz okolja (.env): …", "Privzeto: …" or "Iz kode". For a password or key it only says "Nastavljeno v okolju (.env)"; the value itself never reaches the browser.
+
+Endpoints behind it (staff only): `GET /api/shipping/carrier-status`, `POST /api/shipping/carrier-check`.
+
 ## Order of precedence
 
 For every single setting, the first that has a value wins:
@@ -48,6 +60,8 @@ E-mail branding works the same way: values on the screen are laid over `email.br
 
 The E-pošta tab does not hold mail-server settings: the tracking e-mail is sent through the project's own Payload e-mail adapter (see [payload-plugin.md](payload-plugin.md#how-it-is-sent)). Every field on the tab has an explanation under it.
 
+The logo can be picked from the media library (the **Logotip** field) or given as a URL; the picked file wins. The picker uses the project's `media` collection, else its first upload collection; set `settings.mediaCollection` to name another, or to `false` to leave the picker out. Colour fields take `#rrggbb` typed in, or a click on the swatch.
+
 ## E-mail preview
 
 The E-pošta tab shows the tracking e-mail as it will be sent. It redraws when a field changes, before saving, and can be switched between the six languages and between desktop and phone width. On a wide screen it sits beside the fields.
@@ -55,6 +69,8 @@ The E-pošta tab shows the tracking e-mail as it will be sent. It redraws when a
 - It is rendered by the same code as a real send (`POST /api/shipping/email-preview`, staff only), with the newest order as sample data. Nothing is sent or saved.
 - A project with its own template (`email.render`) sees that template in the preview, and a notice at the top of the tab says that the look fields only matter if the template reads `ctx.brand`. From / Reply-To / BCC always apply.
 - A project that sends the e-mail itself (`sendTracking`) gets no preview, and a notice saying the tab is not used.
+- **Pošlji test** under the preview sends that message, marked `[TEST]` in the subject, to the address you type (your own by default) through the project's mail server — the way to check that mail really arrives and who it is from. No Bcc is added; at most five a minute.
+- An empty field shows in grey what it falls back to: the brand from code, the template's default, or the site-wide sender.
 
 ## Who can open it
 

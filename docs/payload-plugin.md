@@ -27,7 +27,7 @@ After adding or upgrading: `payload generate:importmap`, `payload generate:types
 | `carriers` | — | Required. Carrier definitions, in the order they appear in the panel. |
 | `mapOrder` | — | Required. Turns an order into form defaults — below. |
 | `collection` | `'orders'` | |
-| `settings` | `true` | The settings screen. `false`, or `{ slug, group, access }`. |
+| `settings` | `true` | The settings screen. `false`, or `{ slug, group, access, enabledByDefault, mediaCollection }` — see [settings.md](settings.md). |
 | `carrierSettings` | — | `({ req, carrier }) => settings` from code; wins over the screen and env. For multi-tenant projects. |
 | `access` | collection's `update` access | `({ req, id }) => boolean` — who may use the endpoints. |
 | `fields` | — | Rename `group`, `trackingNumber`, `trackingUrl`, `trackingEmailSentAt`, `delivery`. |
@@ -37,7 +37,11 @@ After adding or upgrading: `payload generate:importmap`, `payload generate:types
 | `email` | — | Tracking e-mail — below. |
 | `sendTracking` | — | Send the tracking number yourself (other mailer, SMS). Replaces `email`. |
 | `hooks` | — | `beforeCreate`, `afterCreate`, `afterCancel`. |
-| `labelStore` | files in `./shipping-labels` | Where once-only labels are kept. |
+| `labelStore` | files in `./shipping-labels` | Where labels are kept — [labels.md](labels.md). |
+| `archiveLabels` | `true` | Keep a copy of every label, for every carrier. `false`: only carriers that hand a label out once. |
+| `bulk` | `true` | "Shipments for the selected orders" above the order list — [labels.md](labels.md). |
+| `statusSync` | — | `{ secret, batch, maxAgeDays }` for the delivery-status cron job — below. |
+| `returns` | `true` | Returns on the order panel, where the carrier offers them — below. |
 | `updateContext` | `{ shippingUpdate: true }` | `context` on every order update the plugin makes — test it in your own hooks to skip them. |
 | `locale` | `'auto'` | Messages follow the admin language (sl / en), or force one. |
 | `disabled` | `false` | Leave the config untouched. |
@@ -166,6 +170,29 @@ The package has no mail server of its own. It builds the message and hands it to
 - Sender: the **Pošiljatelj (From)** field on the E-pošta tab, else `email.from` in the plugin options, else the adapter's `defaultFromName` / `defaultFromAddress`. Reply-To and Bcc work the same way. A From address must be one the mail server is allowed to send for (SPF / DKIM), or the mail lands in spam.
 - A project without an e-mail adapter gets Payload's default behaviour: the message is written to the console and not delivered. That is also the usual setup in development.
 - To send through something else entirely (another mailer, SMS), use `sendTracking` instead of `email`.
+
+## Delivery status
+
+For carriers with a status lookup (DPD, GLS, Express One — see [carriers.md](carriers.md)) the order keeps where the parcel is: `deliveryState` (one of `created`, `in_transit`, `out_for_delivery`, `ready_for_pickup`, `delivered`, `returned`, `problem`, `cancelled`, `unknown`), `deliveryStatus` (the carrier's wording), `deliveryCheckedAt` and `deliveredAt`, all in the shipment group.
+
+- **By hand**: "Osveži stanje" on the order panel (`POST /api/<orders>/:id/shipping/status`).
+- **On a schedule**: have your server's cron call
+
+  ```bash
+  curl -fsS -X POST -H "Authorization: Bearer $SHIPPING_CRON_SECRET" https://shop.example/api/orders/shipping/status-sync
+  ```
+
+  for example every two hours. Set `SHIPPING_CRON_SECRET` in the environment (or `statusSync.secret`); without a secret only signed-in staff can call it. Each run checks up to `statusSync.batch` (default 50) shipments that are not delivered, returned or cancelled and not older than `statusSync.maxAgeDays` (default 30), least recently checked first, and answers `{ checked, changed, delivered, skipped, failed, errors }`. A shipment whose lookup fails goes to the back of the queue.
+- **Reacting**: `hooks.onDeliveryStatus({ order, status, previous, carrier, req })` runs when the status differs from last time; the object it returns is saved with the order — for example `status.state === 'delivered' ? { status: 'delivered' } : undefined`.
+
+## Returns
+
+When the carrier that shipped the order offers returns, the panel shows **Vračilo** under the shipment:
+
+- **Ustvari nalepko za vračilo** — a label the customer sticks on the parcel and hands in at the carrier's point. The PDF is kept like any label; "Pošlji nalepko kupcu" e-mails it as an attachment in the order's language (sl, en, de, hr, sr, mk), through the project's mail server.
+- **Naroči prevzem pri kupcu** — the courier collects the parcel at the customer's address. For DPD this needs the shop's address on the Splošno tab.
+
+One return per order; its number, kind and time are stored in the shipment group (`returnNumber`, `returnKind`, `returnRef`, `returnCarrier`, `returnCreatedAt`). Endpoints: `POST /:id/shipping/return` (`{ kind: 'label' | 'pickup', weightGrams?, parcels?, pickupDate? }`), `GET /:id/shipping/return/label`, `POST /:id/shipping/return/send`. `hooks.afterReturn` runs after one is created. `returns: false` removes all of it.
 
 ## Hooks
 

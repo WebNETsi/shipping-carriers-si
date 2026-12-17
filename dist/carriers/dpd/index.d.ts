@@ -1,5 +1,5 @@
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
-import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } from '../../types-CHkUOpgg.js';
+import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, D as DeliveryState } from '../../types-BX1N5-0j.js';
 
 /**
  * DPD Slovenia / DPD Croatia — EasyShip web service
@@ -59,6 +59,7 @@ declare const DPD_OPTIONS: (OptionDef & {
 })[];
 /** The query parameters of /parcel/import for a request. Exported for tests and for inspecting what would be sent. */
 declare function dpdImportParams(req: ShipmentRequest, cfg: Pick<DpdConfig, 'codSplit'>): Params;
+declare const dpdState: (status: string) => DeliveryState;
 declare const dpd: () => Carrier;
 
-export { DPD_OPTIONS, DPD_SERVICES, DPD_TRACKING_URL, type DpdConfig, DpdError, createDpdConfig, dpd, dpdCall, dpdImportParams };
+export { DPD_OPTIONS, DPD_SERVICES, DPD_TRACKING_URL, type DpdConfig, DpdError, createDpdConfig, dpd, dpdCall, dpdImportParams, dpdState };

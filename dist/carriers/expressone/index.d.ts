@@ -1,5 +1,5 @@
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
-import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } from '../../types-CHkUOpgg.js';
+import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, D as DeliveryState } from '../../types-BX1N5-0j.js';
 
 /**
  * Express One Slovenia — Client API v1 (https://api.expressone.si/doc/clientapi,
@@ -47,6 +47,8 @@ declare function createExpressOneConfig(o: Partial<ExpressOneConfig> & {
 /** Field names come back in mixed case (Status, shipmentid, labelsbase64, TraceID): read them case-insensitively. */
 declare const pickCI: (o: any, name: string) => any;
 /** One call. Returns the parsed body when Status is 0; throws ExpressOneError otherwise. */
+/** A delivery state from Express One's status wording (Slovenian or English). Order matters: "not delivered" before "delivered". */
+declare function expressOneState(text: string): DeliveryState;
 declare function expressOneCall(cfg: ExpressOneConfig, method: 'GET' | 'POST', route: string, opts?: {
     query?: Record<string, string | number | boolean | undefined>;
     body?: unknown;
@@ -82,4 +84,4 @@ declare function expressOneDryRun(cfg: ExpressOneConfig, req: ShipmentRequest): 
 }>;
 declare const expressOne: () => Carrier;
 
-export { EXPRESSONE_API_URL, EXPRESSONE_OPTIONS, EXPRESSONE_SERVICES, type ExpressOneConfig, ExpressOneError, createExpressOneConfig, expressOne, expressOneCall, expressOneCreateBody, expressOneDryRun, pickCI };
+export { EXPRESSONE_API_URL, EXPRESSONE_OPTIONS, EXPRESSONE_SERVICES, type ExpressOneConfig, ExpressOneError, createExpressOneConfig, expressOne, expressOneCall, expressOneCreateBody, expressOneDryRun, expressOneState, pickCI };

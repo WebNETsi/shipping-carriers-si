@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.0 — 2026-12-17
+
+Labels, several orders at once, delivery status, returns. None of the carrier calls below has run against a live carrier yet — they follow the carriers' documentation and are tested against fakes ([docs/carriers.md](docs/carriers.md)).
+
+Labels
+- **Every label is kept**, for every carrier, the first time it is fetched; later prints come from the kept copy. `archiveLabels: false` restores the old behaviour (only DPD and GLS).
+- **Test label** and pictures of the three formats under the label settings (`GET /api/<orders>/shipping/test-label`).
+- New page [docs/labels.md](docs/labels.md).
+
+Several orders
+- **"Pošiljke za izbrana naročila"** above the order list: a review table (carrier, service, weight and parcels per row), creating the shipments one after another, and all labels as one PDF (`GET /api/<orders>/shipping/labels?ids=…`). `bulk: false` switches it off.
+
+Delivery status
+- Carriers report a status the package understands (`client.track()` → `created` … `delivered`): DPD, GLS, Express One. Stored on the order (`deliveryState`, `deliveryStatus`, `deliveryCheckedAt`, `deliveredAt`).
+- "Osveži stanje" on the order panel, and `POST /api/<orders>/shipping/status-sync` for a cron job, protected by `SHIPPING_CRON_SECRET`.
+- `hooks.onDeliveryStatus` to react (e.g. mark the order delivered).
+
+Returns
+- A return label for the customer (DPD; GLS in Slovenia) and a courier collection at the customer's address (DPD, GLS), from the order panel; the label can be e-mailed to the customer. `capabilities.returns`, `client.createReturn()`, `hooks.afterReturn`, `returns: false` to switch off. Not available for Pošta Slovenije and Express One.
+
+Settings screen — a shop can be set up and checked from the screen alone
+- **Check the connection**: a button on each carrier's tab tries the credentials as they stand in the form (unsaved entries too) against the carrier and shows the answer. New endpoint `POST /api/shipping/carrier-check`.
+- **Carrier status**: each switch says "ready", "details missing: …" or that a password must be entered again; the carrier's tab shows the same. New endpoint `GET /api/shipping/carrier-status`.
+- **Test-mode warning** on the tab and the switch while a carrier points at its test server (the order panel already had one).
+- **Where a value comes from**: an empty field shows in grey what it falls back to — the environment, the built-in default, a value set in code, the site-wide sender. For a password or key it only says that one is set. On the E-pošta tab this also covers the brand from code and the template's defaults.
+- **Required fields** carry a star. It is a marker only, not a Payload `required`, because the value may come from the environment.
+- **Send a test e-mail** next to the preview: sends the previewed message, marked `[TEST]`, to one address through the project's mail server. New endpoint `POST /api/shipping/email-test`.
+- **Colour fields** have a swatch that opens the colour picker; typing `#rrggbb` still works.
+- **Logo from the media library**: an upload field on the E-pošta tab (wins over the URL field). Uses the `media` collection, else the first upload collection; `settings.mediaCollection` names another or switches it off with `false`.
+
+Documentation
+- **User guide for the shop's staff**, with screenshots, in English and Slovenian: [docs/user-guide/en.md](docs/user-guide/en.md), [docs/user-guide/sl.md](docs/user-guide/sl.md).
+
+After upgrading: `payload generate:importmap` (six new admin components) and a schema step — the shipment group gets ten new columns (delivery status and return fields) and, when the project has an upload collection, the settings get one for the logo.
+
 ## 0.1.5 — 2026-12-17
 
 - E-pošta tab: every field has an explanation under it (what it changes, the format, what an empty field means), and the tab says that the mail goes out through the project's own mail server.

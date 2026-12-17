@@ -11,6 +11,7 @@ import {
   type ShipmentRequest,
 } from '../index'
 import { localeOf, msg } from './messages'
+import { moreEndpoints } from './more'
 import { brandFromSettings, generalSettings, loadSettings, mailHeaders, resolveCarriers, type ResolvedCarrier } from './settings'
 import type { Doc, ResolvedOptions, TrackingEmailContext } from './types'
 
@@ -31,17 +32,17 @@ import type { Doc, ResolvedOptions, TrackingEmailContext } from './types'
  *   GET  /shipping/pickup-points       parcel shops / lockers (?carrier=…)
  */
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const fail = (message: string, status = 400) => json({ error: message }, status)
+export const fail = (message: string, status = 400) => json({ error: message }, status)
 
-const pdf = (buf: Buffer, name: string) =>
+export const pdf = (buf: Buffer, name: string) =>
   new Response(new Uint8Array(buf), {
     headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'no-store' },
   })
 
-async function readBody(req: PayloadRequest): Promise<Doc> {
+export async function readBody(req: PayloadRequest): Promise<Doc> {
   try {
     return (await (req as any).json?.()) ?? {}
   } catch {
@@ -50,7 +51,7 @@ async function readBody(req: PayloadRequest): Promise<Doc> {
 }
 
 const idOf = (req: PayloadRequest) => (req.routeParams as any)?.id as string | number | undefined
-const param = (req: PayloadRequest, name: string) => new URL(req.url || 'http://x').searchParams.get(name)
+export const param = (req: PayloadRequest, name: string) => new URL(req.url || 'http://x').searchParams.get(name)
 
 /** The orders collection's own `update` access, as a yes/no for this user (and order). */
 export async function collectionAllows(collection: string, req: PayloadRequest, id?: string | number): Promise<boolean> {
@@ -73,7 +74,7 @@ export async function collectionAllows(collection: string, req: PayloadRequest, 
 }
 
 /** Reads a stored shipment group, including the field names the older Pošta-only package used. */
-const stored = (g: Doc | null | undefined) => {
+export const stored = (g: Doc | null | undefined) => {
   const s = g ?? {}
   const numbers = String(s.trackingNumbers ?? '').split(',').map((x) => x.trim()).filter(Boolean)
   return {
@@ -102,10 +103,34 @@ export async function trackingEmailContext(o: ResolvedOptions, req: PayloadReque
     trackingNumber: number,
     trackingUrl: String(order[F.trackingUrl] || ''),
     locale,
-    brand: brandFromSettings(saved, base),
+    brand: brandFromSettings(await withLogoFromLibrary(o, req, saved, base), base),
     codAmount: Number(order[F.group]?.codAmount) || 0,
     orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
     preview,
+  }
+}
+
+/**
+ * A logo picked from the media library (E-pošta tab) becomes the logo URL, made absolute so
+ * mail apps can load it. It wins over the URL typed below it; a missing file changes nothing.
+ */
+async function withLogoFromLibrary(o: ResolvedOptions, req: PayloadRequest, saved: Doc, base?: { url?: string }): Promise<Doc> {
+  const picked = saved?.email?.logo
+  const collection = o.settings?.mediaCollection
+  if (!picked || !collection) return saved
+  try {
+    const doc: Doc = typeof picked === 'object' ? picked : await req.payload.findByID({ collection: collection as any, id: picked, depth: 0, overrideAccess: true })
+    let url = String(doc?.url ?? '')
+    if (!url) return saved
+    if (!/^https?:\/\//i.test(url)) {
+      const host = (req.headers as any)?.get?.('host')
+      const origin = String((req.payload as any)?.config?.serverURL || saved.email?.siteUrl || base?.url || (host ? `${(req.headers as any).get('x-forwarded-proto') || 'https'}://${host}` : '')).replace(/\/+$/, '')
+      if (!origin) return saved
+      url = `${origin}${url.startsWith('/') ? '' : '/'}${url}`
+    }
+    return { ...saved, email: { ...saved.email, logoUrl: url } }
+  } catch {
+    return saved
   }
 }
 
@@ -134,7 +159,7 @@ function defaultSender(req: PayloadRequest): string | null {
 }
 
 /** Fields of the E-pošta tab the preview may take from the unsaved form. */
-const EMAIL_FORM_FIELDS = ['brandName', 'siteUrl', 'logoUrl', 'logoWidth', 'supportEmail', 'fontFamily', 'primaryColor', 'onPrimaryColor', 'headerColor', 'onHeaderColor', 'textColor', 'mutedColor', 'backgroundColor', 'cardColor', 'borderColor', 'radius', 'footer', 'from', 'replyTo', 'bcc']
+const EMAIL_FORM_FIELDS = ['brandName', 'siteUrl', 'logo', 'logoUrl', 'logoWidth', 'supportEmail', 'fontFamily', 'primaryColor', 'onPrimaryColor', 'headerColor', 'onHeaderColor', 'textColor', 'mutedColor', 'backgroundColor', 'cardColor', 'borderColor', 'radius', 'footer', 'from', 'replyTo', 'bcc']
 
 /**
  * POST /api/shipping/email-preview — the tracking e-mail as it would be sent,
@@ -143,6 +168,41 @@ const EMAIL_FORM_FIELDS = ['brandName', 'siteUrl', 'logoUrl', 'logoWidth', 'supp
  * included). Rendered through the same code as a real send, with the newest
  * order as sample data (made-up values when there is none). Staff only.
  */
+/** The tracking e-mail as it would go out now, from the E-pošta tab as it stands in the form, with the newest order as sample data. */
+async function previewMail(o: ResolvedOptions, req: PayloadRequest, body: Doc) {
+  const form = body.email && typeof body.email === 'object' ? (body.email as Doc) : {}
+  const saved = await loadSettings(o, req)
+  const email: Doc = { ...(saved.email ?? {}) }
+  for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === 'string' ? form[k].slice(0, 2000) : typeof form[k] === 'number' ? form[k] : null
+  const merged = { ...saved, email }
+
+  const F = o.fields
+  let order: Doc | null = null
+  try {
+    const newest = (where?: Doc) => req.payload.find({ collection: o.collection as any, limit: 1, depth: 0, sort: '-createdAt', overrideAccess: false, req, ...(where ? { where: where as any } : {}) })
+    order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: '' } }] })).docs[0] ?? (await newest()).docs[0] ?? null
+  } catch {
+    order = null
+  }
+  const sample = !order
+  if (!order) order = { id: 1024, email: 'kupec@example.com', locale: o.locale }
+
+  const wanted = typeof body.locale === 'string' && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null
+  const ctx = await trackingEmailContext(o, req, order, merged, true, wanted)
+  if (!ctx.trackingUrl) {
+    // A link for the button, so the preview shows it: the carrier's own when it can be built, else a placeholder.
+    try {
+      const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id)
+      ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || ''
+    } catch {
+      /* fall through to the placeholder */
+    }
+    if (!ctx.trackingUrl) ctx.trackingUrl = 'https://example.com/sledenje'
+  }
+  const mail = await renderTrackingEmail(o, ctx)
+  return { saved, merged, order, sample, wanted, ctx, mail }
+}
+
 export function emailPreviewEndpoint(o: ResolvedOptions, staff: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): Endpoint {
   return {
     path: '/shipping/email-preview',
@@ -150,39 +210,46 @@ export function emailPreviewEndpoint(o: ResolvedOptions, staff: (args: { req: Pa
     handler: async (req) => {
       const l = localeOf(req, o.locale)
       if (!req.user || !(await staff({ req }))) return fail(msg(l, 'forbidden'), 403)
-      const body = await readBody(req)
-      const form = body.email && typeof body.email === 'object' ? (body.email as Doc) : {}
-      const saved = await loadSettings(o, req)
-      const email: Doc = { ...(saved.email ?? {}) }
-      for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === 'string' ? form[k].slice(0, 2000) : typeof form[k] === 'number' ? form[k] : null
-      const merged = { ...saved, email }
-
-      const F = o.fields
-      let order: Doc | null = null
       try {
-        const newest = (where?: Doc) => req.payload.find({ collection: o.collection as any, limit: 1, depth: 0, sort: '-createdAt', overrideAccess: false, req, ...(where ? { where: where as any } : {}) })
-        order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: '' } }] })).docs[0] ?? (await newest()).docs[0] ?? null
-      } catch {
-        order = null
-      }
-      const sample = !order
-      if (!order) order = { id: 1024, email: 'kupec@example.com', locale: o.locale }
-
-      const wanted = typeof body.locale === 'string' && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null
-      try {
-        const ctx = await trackingEmailContext(o, req, order, merged, true, wanted)
-        if (!ctx.trackingUrl) {
-          // A link for the button, so the preview shows it: the carrier's own when it can be built, else a placeholder.
-          try {
-            const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id)
-            ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || ''
-          } catch {
-            /* fall through to the placeholder */
-          }
-          if (!ctx.trackingUrl) ctx.trackingUrl = 'https://example.com/sledenje'
-        }
-        const mail = await renderTrackingEmail(o, ctx)
+        const { saved, merged, order, sample, wanted, ctx, mail } = await previewMail(o, req, await readBody(req))
         const headers = mailHeaders(merged, o.email)
+        // What an empty field falls back to, so the screen can show it: the brand from code, the template's own defaults, the site-wide sender.
+        const own = Boolean(o.email?.render)
+        const code = (await trackingEmailContext(o, req, order, { ...saved, email: {} }, true, wanted)).brand
+        const cc = code.colors ?? {}
+        const defaults: Record<string, { value: string; source: 'code' | 'default' | 'site' | 'template' }> = {}
+        const put = (field: string, fromCode: unknown, fallback?: unknown) => {
+          const v = fromCode === undefined || fromCode === null || fromCode === '' ? undefined : Array.isArray(fromCode) ? fromCode.join(' · ') : String(fromCode)
+          if (v !== undefined) defaults[field] = { value: v.slice(0, 200), source: 'code' }
+          else if (own) defaults[field] = { value: '', source: 'template' }
+          else if (fallback !== undefined && fallback !== '') defaults[field] = { value: String(fallback), source: 'default' }
+        }
+        put('brandName', code.name)
+        put('siteUrl', code.url)
+        put('logoUrl', code.logoUrl)
+        put('logoWidth', code.logoWidth, 160)
+        put('supportEmail', code.supportEmail)
+        put('fontFamily', code.fontFamily, 'sistemska / system')
+        put('primaryColor', cc.primary, '#111827')
+        put('onPrimaryColor', cc.onPrimary, '#ffffff')
+        put('textColor', cc.text, '#1f2937')
+        put('mutedColor', cc.muted, '#6b7280')
+        put('backgroundColor', cc.background, '#f3f4f6')
+        put('cardColor', cc.card, '#ffffff')
+        put('borderColor', cc.border, '#e5e7eb')
+        put('headerColor', cc.header, cc.card ?? '#ffffff')
+        put('onHeaderColor', cc.onHeader, cc.text ?? '#1f2937')
+        put('radius', code.radius, 8)
+        put('footer', code.footer)
+        const sender = (field: string, fromCode: unknown, site?: string | null) => {
+          const v = Array.isArray(fromCode) ? fromCode.join(', ') : fromCode ? String(fromCode) : ''
+          if (v) defaults[field] = { value: v, source: 'code' }
+          else if (site) defaults[field] = { value: site, source: 'site' }
+          else delete defaults[field]
+        }
+        sender('from', o.email?.from, defaultSender(req))
+        sender('replyTo', o.email?.replyTo)
+        sender('bcc', o.email?.bcc)
         return json({
           subject: mail.subject,
           html: mail.html,
@@ -192,11 +259,46 @@ export function emailPreviewEndpoint(o: ResolvedOptions, staff: (args: { req: Pa
           replyTo: (headers as Doc).replyTo ?? null,
           // With the shop's own template the look fields only matter if that template reads them.
           customTemplate: Boolean(o.email?.render),
+          defaults,
           sample,
           orderNumber: sample ? null : ctx.orderNumber,
         })
       } catch (err) {
         return fail((err as Error)?.message ?? String(err), 500)
+      }
+    },
+  }
+}
+
+/**
+ * POST /api/shipping/email-test — sends the previewed e-mail to one address, so the mail server
+ * and the sender can be checked from the settings screen. Body: `{ email?, locale?, to? }`
+ * (`to` defaults to the signed-in user's own address). Marked [TEST] in the subject; no Bcc. Staff only.
+ */
+export function emailTestEndpoint(o: ResolvedOptions, staff: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): Endpoint {
+  const sentAt = new Map<string, number[]>()
+  return {
+    path: '/shipping/email-test',
+    method: 'post',
+    handler: async (req) => {
+      const l = localeOf(req, o.locale)
+      const sl = l === 'sl'
+      if (!req.user || !(await staff({ req }))) return fail(msg(l, 'forbidden'), 403)
+      const body = await readBody(req)
+      const to = String(body.to || (req.user as Doc).email || '').trim()
+      if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to) || to.length > 200) return fail(sl ? 'Vpišite veljaven e-naslov.' : 'Enter a valid e-mail address.')
+      // At most 5 a minute per user: this sends real mail.
+      const key = String((req.user as Doc).id)
+      const recent = (sentAt.get(key) ?? []).filter((t) => Date.now() - t < 60_000)
+      if (recent.length >= 5) return fail(sl ? 'Preveč testnih sporočil. Počakajte minuto.' : 'Too many test messages. Wait a minute.', 429)
+      sentAt.set(key, [...recent, Date.now()])
+      try {
+        const { merged, mail } = await previewMail(o, req, body)
+        const { bcc: _bcc, ...headers } = mailHeaders(merged, o.email) as Doc
+        await req.payload.sendEmail({ to, subject: `[TEST] ${mail.subject}`, html: mail.html, ...(mail.text ? { text: mail.text } : {}), ...headers })
+        return json({ ok: true, sentTo: to, from: headers.from ?? defaultSender(req) })
+      } catch (err) {
+        return fail(msg(l, 'mailFailed', (err as Error)?.message ?? String(err)), 502)
       }
     },
   }
@@ -345,6 +447,9 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
           canSendTracking,
           canPreviewEmail,
           canOrderPickupWithoutSender: Boolean(general.sender),
+          canReturn: o.returns,
+          hasShopAddress: Boolean(general.sender),
+          canMailReturn: Boolean(o.email) || !o.sendTracking,
           labelFormat: general.labelFormat,
           weightNote: m.weightNote ?? '',
           payOnDelivery: Boolean(m.payOnDelivery),
@@ -524,7 +629,8 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
               if (rc.carrier.capabilities.storeLabel) return fail(`${msg(l, 'labelGone')} ${carrierMessage(l, err)}`, 502)
               throw err
             }
-            if (rc.carrier.capabilities.storeLabel) await o.labelStore.save(key, a6).catch(() => undefined)
+            // Keep a copy for every carrier (unless switched off), so the next print does not depend on the carrier.
+            if (o.archiveLabels || rc.carrier.capabilities.storeLabel) await o.labelStore.save(key, a6).catch(() => undefined)
           }
           const nativeA4 = format === 'a4' && !fromStore && rc.client.labelA4 ? await rc.client.labelA4(h) : undefined
           const file = await convertLabel(a6, format, { marginMm: general.labelMarginMm, nativeA4 })
@@ -745,6 +851,8 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
       },
     })
   }
+
+  endpoints.push(...moreEndpoints(o, { begin, loadOrder, save, stored, handleOf, labelKey, carrierMessage, json, fail, pdf, param, readBody }))
 
   return endpoints
 }

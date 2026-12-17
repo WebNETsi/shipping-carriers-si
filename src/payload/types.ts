@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 import type { CarrierRates, GeocodedAddress } from '../checkout'
-import type { Address, Carrier, CarrierClient, CarrierSettings, CarrierShipment, EmailBrand, LabelStore, ShipmentRequest, TrackingEmailTextOverrides } from '../index'
+import type { Address, Carrier, CarrierClient, CarrierSettings, CarrierShipment, DeliveryState, EmailBrand, LabelStore, ReturnResult, ShipmentRequest, TrackingEmailTextOverrides, TrackingStatus } from '../index'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -117,6 +117,12 @@ export type ShippingSettingsOptions = {
    * Only a starting value — once saved, the screen decides.
    */
   enabledByDefault?: string[]
+  /**
+   * Upload collection the e-mail logo is picked from. Default: the collection
+   * with the slug `media`, else the first upload collection; `false` leaves the
+   * picker out (the logo is then given by URL only).
+   */
+  mediaCollection?: string | false
 }
 
 export type ShippingFieldNames = {
@@ -191,6 +197,10 @@ export type ShippingPluginOptions = {
     afterCreate?: (args: HookArgs & { request?: ShipmentRequest; shipment: CarrierShipment }) => HookResult
     /** The shipment was cancelled. */
     afterCancel?: (args: HookArgs & { trackingNumber: string }) => HookResult
+    /** The carrier reports a different delivery status than last time. Return order fields to save with it (e.g. `{ status: 'delivered' }`). */
+    onDeliveryStatus?: (args: HookArgs & { status: TrackingStatus; previous: { state: DeliveryState; text: string } }) => HookResult
+    /** A return was created. */
+    afterReturn?: (args: HookArgs & { result: ReturnResult }) => HookResult
   }
   /**
    * Checkout: delivery options with prices, pickup points and address search
@@ -198,6 +208,23 @@ export type ShippingPluginOptions = {
    * group on the order. Default true.
    */
   checkout?: boolean | ShippingCheckoutOptions
+  /**
+   * Keep a copy of every label, for every carrier, in `labelStore` — so a reprint never depends on the
+   * carrier and there is one archive of what was sent. Default true. With `false` only the carriers that
+   * hand a label out once (DPD, GLS) are stored.
+   */
+  archiveLabels?: boolean
+  /**
+   * Delivery-status updates for a cron job: `POST /api/<collection>/shipping/status-sync` with
+   * `Authorization: Bearer <secret>`. `secret` defaults to the SHIPPING_CRON_SECRET environment variable
+   * (without one only signed-in staff can run it). Each run checks up to `batch` (default 50) shipments
+   * that are not delivered yet and not older than `maxAgeDays` (default 30), least recently checked first.
+   */
+  statusSync?: { secret?: string; batch?: number; maxAgeDays?: number }
+  /** Returns (a label for the customer, a courier collection) on the order panel, where the carrier offers them. Default true. */
+  returns?: boolean
+  /** "Shipments for the selected orders" above the order list: review, create and print for several orders. Default true. */
+  bulk?: boolean
   /** Where label PDFs are stored for carriers that hand them out only once (DPD). Default: files in `./shipping-labels`. */
   labelStore?: LabelStore
   /** Passed as `context` on every order update the plugin makes. Default `{ shippingUpdate: true }`. */
@@ -212,9 +239,13 @@ export type ResolvedOptions = Required<Pick<ShippingPluginOptions, 'carriers' | 
   Pick<ShippingPluginOptions, 'access' | 'sendTracking' | 'hooks' | 'email' | 'carrierSettings'> & {
     fields: ShippingFieldNames
     panel: boolean
+    archiveLabels: boolean
+    statusSync: { secret: string; batch: number; maxAgeDays: number }
+    returns: boolean
+    bulk: boolean
     panelOptions: ShippingPanelOptions
     /** null when the settings screen is switched off. */
-    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access' | 'enabledByDefault'> | null
+    settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access' | 'enabledByDefault'> & { mediaCollection?: string } | null
     /** The collection already has `processNumber` as a number field (from the Pošta-only package): write numbers, not text. */
     numericProcessNumber?: boolean
     /** null when checkout is switched off. */

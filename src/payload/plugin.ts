@@ -1,7 +1,8 @@
 import type { CollectionConfig, Config, Field, PayloadRequest, Plugin } from 'payload'
 import { addressSearchEndpoint, checkoutEndpoints, CUSTOM_KEY, deliveryField, pickupPointsCollection } from './checkout'
-import { collectionAllows, createEndpoints, emailPreviewEndpoint } from './endpoints'
-import { completeGroup, groupFieldType, hasField, shippingGroupField, shippingPanelField, trackingEmailSentAtField, trackingNumberField, trackingUrlField } from './fields'
+import { carrierCheckEndpoint, carrierStatusEndpoint } from './carrierTools'
+import { collectionAllows, createEndpoints, emailPreviewEndpoint, emailTestEndpoint } from './endpoints'
+import { BULK_COMPONENT, completeGroup, groupFieldType, hasField, shippingGroupField, shippingPanelField, trackingEmailSentAtField, trackingNumberField, trackingUrlField } from './fields'
 import { resolveOptions } from './resolve'
 import { settingsGlobal } from './settings'
 import type { ShippingPluginOptions } from './types'
@@ -25,6 +26,13 @@ export const shippingPlugin =
     if (!collections.some((c) => c.slug === o.collection)) {
       throw new Error(`@webnetsi/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`)
     }
+    if (o.settings) {
+      // Where the e-mail logo is picked from: the named upload collection, else `media`, else the first upload collection.
+      const wanted = typeof options.settings === 'object' ? options.settings?.mediaCollection : undefined
+      const uploads = collections.filter((c) => Boolean(c.upload))
+      o.settings.mediaCollection = wanted === false ? undefined : typeof wanted === 'string' ? (uploads.some((c) => c.slug === wanted) ? wanted : undefined) : (uploads.find((c) => c.slug === 'media') ?? uploads[0])?.slug
+      if (typeof wanted === 'string' && !o.settings.mediaCollection) throw new Error(`@webnetsi/shipping-carriers: settings.mediaCollection "${wanted}" is not an upload collection in this config.`)
+    }
     if (o.settings && (incoming.globals ?? []).some((g) => g.slug === o.settings!.slug)) {
       throw new Error(`@webnetsi/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`)
     }
@@ -43,7 +51,7 @@ export const shippingPlugin =
     return {
       ...incoming,
       custom: { ...(incoming.custom ?? {}), [CUSTOM_KEY]: o },
-      endpoints: [...(incoming.endpoints ?? []), ...(o.settings ? [addressSearchEndpoint(settingsAccess), ...(o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess)])] : []), ...(o.checkout ? checkoutEndpoints(o, settingsAccess) : [])],
+      endpoints: [...(incoming.endpoints ?? []), ...(o.settings ? [addressSearchEndpoint(settingsAccess), carrierStatusEndpoint(o, settingsAccess), carrierCheckEndpoint(o, settingsAccess), ...(o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess), emailTestEndpoint(o, settingsAccess)])] : []), ...(o.checkout ? checkoutEndpoints(o, settingsAccess) : [])],
       globals: o.settings ? [...(incoming.globals ?? []), settingsGlobal(o, settingsAccess)] : incoming.globals,
       collections: [...collections, ...(o.checkout ? [pickupPointsCollection(o, settingsAccess)] : [])].map((c): CollectionConfig => {
         if (c.slug !== o.collection) return c
@@ -59,7 +67,11 @@ export const shippingPlugin =
         }
         o.numericProcessNumber = groupFieldType(fields, o.fields.group, 'processNumber') === 'number'
         if (o.panel && !hasField(fields, 'shippingPanel')) fields.unshift(shippingPanelField('shippingPanel', o.panelOptions))
-        return { ...c, fields, endpoints: c.endpoints === false ? false : [...(c.endpoints ?? []), ...createEndpoints(o)] }
+        // "Shipments for the selected orders" above the order list.
+        const admin = o.bulk
+          ? { ...(c.admin ?? {}), components: { ...(c.admin?.components ?? {}), beforeListTable: [...(c.admin?.components?.beforeListTable ?? []), { path: BULK_COMPONENT, clientProps: { collection: o.collection } }] } }
+          : c.admin
+        return { ...c, ...(admin ? { admin } : {}), fields, endpoints: c.endpoints === false ? false : [...(c.endpoints ?? []), ...createEndpoints(o)] }
       }),
     }
   }

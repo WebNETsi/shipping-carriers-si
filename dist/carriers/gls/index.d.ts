@@ -1,5 +1,5 @@
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
-import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, P as PickupPoint } from '../../types-CHkUOpgg.js';
+import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest, P as PickupPoint, D as DeliveryState } from '../../types-BX1N5-0j.js';
 
 /**
  * GLS Slovenia / Croatia — MyGLS API (JSON over HTTPS).
@@ -93,6 +93,7 @@ declare const glsDate: (d: Date) => string;
 declare function glsCall(cfg: GlsConfig, method: string, body?: Record<string, unknown>, service?: 'ParcelService' | 'MasterDataService'): Promise<any>;
 /** A PDF from an answer: the service writes bytes as an array of numbers; base64 is accepted too. */
 declare function glsBytes(v: unknown): Buffer | null;
+declare const glsState: (code: string | number) => DeliveryState;
 declare const GLS_SERVICES: (ServiceDef & {
     sl: string;
     en: string;
@@ -126,4 +127,4 @@ declare function glsPointsFromJson(data: any): PickupPoint[];
 declare function glsPointsFromMasterData(answer: any): PickupPoint[] | null;
 declare const gls: () => Carrier;
 
-export { GLS_LABEL_TYPES, GLS_OPTIONS, GLS_POINTS_URL, GLS_SERVICES, GLS_TRACKING_URLS, type GlsConfig, GlsError, type GlsSender, createGlsConfig, gls, glsBytes, glsCall, glsDate, glsHouseNumber, glsParcel, glsPasswordHash, glsPointsFromJson, glsPointsFromMasterData, glsServiceList };
+export { GLS_LABEL_TYPES, GLS_OPTIONS, GLS_POINTS_URL, GLS_SERVICES, GLS_TRACKING_URLS, type GlsConfig, GlsError, type GlsSender, createGlsConfig, gls, glsBytes, glsCall, glsDate, glsHouseNumber, glsParcel, glsPasswordHash, glsPointsFromJson, glsPointsFromMasterData, glsServiceList, glsState };

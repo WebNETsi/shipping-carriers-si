@@ -3,7 +3,7 @@ import { mergeSettings, settingsFromEnv, type Carrier, type CarrierClient, type 
 import { labelFormat } from '../labels'
 import { decryptSecret, encryptionSecret, isEncrypted, RAW_CONTEXT, secretHooks, SECRET_MASK } from './secrets'
 import { ratesFields } from './checkout'
-import { addressSearchField, carrierSwitchesField, choiceField, emailNoticeField, emailPreviewField } from './fields'
+import { addressSearchField, carrierSwitchesField, carrierToolsField, choiceField, colorField, emailNoticeField, emailPreviewField, labelHelpField } from './fields'
 import type { Doc, ResolvedOptions } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -28,21 +28,26 @@ function settingToField(f: SettingField, slug: string, group: string): Field {
       .filter(Boolean)
       .join(' — ')
   const admin = { description: { sl: description('sl'), en: description('en') } }
+  // A star marks what the carrier cannot work without. It is not a Payload `required`: the value may also come from the environment.
+  const label = f.required ? { sl: `${f.label.sl} *`, en: `${f.label.en} *` } : f.label
   if (f.type === 'addressSearch') return addressSearchField(f.name, f.targets)
   if (f.options?.length) {
     const def = f.options.find((o) => o.value === String(f.default ?? ''))
-    return choiceField({ name: f.name, label: f.label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : undefined })
+    return choiceField({ name: f.name, label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : undefined })
   }
-  if (f.type === 'number') return { name: f.name, type: 'number', label: f.label, admin }
-  if (f.type === 'checkbox') return { name: f.name, type: 'checkbox', label: f.label, admin }
+  if (f.type === 'number') return { name: f.name, type: 'number', label, admin }
+  if (f.type === 'checkbox') return { name: f.name, type: 'checkbox', label, admin }
   return {
     name: f.name,
     type: 'text',
-    label: f.label,
+    label,
     admin: { ...admin, ...(f.type === 'secret' ? { autoComplete: 'off' } : {}) },
     ...(f.type === 'secret' ? { hooks: secretHooks(slug, group, f.name) } : {}),
   } as Field
 }
+
+/** A colour: typed as #rrggbb or picked from a swatch. */
+const color = (name: string, sl: string, en: string, descSl: string, descEn: string): Field => colorField({ name, label: { sl, en }, description: { sl: descSl, en: descEn } })
 
 const text = (name: string, sl: string, en: string, descSl?: string, descEn?: string): Field => ({
   name,
@@ -99,6 +104,7 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
                   { name: 'labelMarginMm', type: 'number', label: { sl: 'Rob okoli nalepke (mm)', en: 'Margin around the label (mm)' }, admin: { width: '50%', description: { sl: 'Privzeto 3.', en: 'Default 3.' } } },
                 ],
               },
+              labelHelpField(o.collection),
               {
                 name: 'sender',
                 type: 'group',
@@ -116,6 +122,8 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
             name: c.id,
             label: c.name,
             fields: [
+              // Status, test-mode warning and the "check the connection" button.
+              carrierToolsField(c.id, c.name, c.settings.filter((f) => f.type !== 'addressSearch').map((f) => f.name)),
               { name: 'enabled', type: 'checkbox', defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } } as Field,
               ...c.settings.map((f) => settingToField(f, o.settings!.slug, c.id)),
               ...(o.checkout ? ratesFields(c) : []),
@@ -135,6 +143,17 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
                   text('siteUrl', 'Naslov trgovine (URL)', 'Shop URL', 'Klik na logotip odpre to stran, npr. https://www.trgovina.si.', 'A click on the logo opens this page, e.g. https://www.shop.com.'),
                 ],
               },
+              ...(o.settings!.mediaCollection
+                ? [
+                    {
+                      name: 'logo',
+                      type: 'upload',
+                      relationTo: o.settings!.mediaCollection,
+                      label: { sl: 'Logotip', en: 'Logo' },
+                      admin: { description: { sl: 'Izberite ali naložite sliko PNG ali JPG (ne SVG). Ima prednost pred naslovom URL spodaj.', en: 'Choose or upload a PNG or JPG (not SVG). Wins over the URL below.' } },
+                    } as Field,
+                  ]
+                : []),
               {
                 type: 'row',
                 fields: [
@@ -152,20 +171,20 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
               {
                 type: 'row',
                 fields: [
-                  text('primaryColor', 'Glavna barva', 'Primary colour', 'Gumb, značka in številka za sledenje. Barve vpišite kot #rrggbb, npr. #e30613.', 'Button, badge and tracking number. Enter colours as #rrggbb, e.g. #e30613.'),
-                  text('onPrimaryColor', 'Besedilo na glavni barvi', 'Text on primary', 'Napis na gumbu in znački. Privzeto belo.', 'Text on the button and badge. Default white.'),
-                  text('headerColor', 'Ozadje glave', 'Header background', 'Pas z logotipom na vrhu. Privzeto kot kartica.', 'The strip with the logo at the top. Default: same as the card.'),
-                  text('onHeaderColor', 'Besedilo v glavi', 'Header text', 'Barva imena trgovine, kadar ni logotipa.', 'Colour of the shop name when there is no logo.'),
+                  color('primaryColor', 'Glavna barva', 'Primary colour', 'Gumb, značka in številka za sledenje. Barve vpišite kot #rrggbb, npr. #e30613.', 'Button, badge and tracking number. Enter colours as #rrggbb, e.g. #e30613.'),
+                  color('onPrimaryColor', 'Besedilo na glavni barvi', 'Text on primary', 'Napis na gumbu in znački. Privzeto belo.', 'Text on the button and badge. Default white.'),
+                  color('headerColor', 'Ozadje glave', 'Header background', 'Pas z logotipom na vrhu. Privzeto kot kartica.', 'The strip with the logo at the top. Default: same as the card.'),
+                  color('onHeaderColor', 'Besedilo v glavi', 'Header text', 'Barva imena trgovine, kadar ni logotipa.', 'Colour of the shop name when there is no logo.'),
                 ],
               },
               {
                 type: 'row',
                 fields: [
-                  text('textColor', 'Barva besedila', 'Text colour', 'Naslov in glavno besedilo.', 'Heading and body text.'),
-                  text('mutedColor', 'Barva oznak', 'Muted colour', 'Manjši napisi (»Naročilo«, »Prevoznik«) in noga.', 'Small labels ("Order", "Carrier") and the footer.'),
-                  text('backgroundColor', 'Ozadje strani', 'Page background', 'Površina okoli kartice.', 'The area around the card.'),
-                  text('cardColor', 'Ozadje kartice', 'Card background', 'Bel okvir z vsebino.', 'The box that holds the content.'),
-                  text('borderColor', 'Barva črt', 'Border colour', 'Robovi kartice in črte med vrsticami.', 'Card edges and the lines between rows.'),
+                  color('textColor', 'Barva besedila', 'Text colour', 'Naslov in glavno besedilo.', 'Heading and body text.'),
+                  color('mutedColor', 'Barva oznak', 'Muted colour', 'Manjši napisi (»Naročilo«, »Prevoznik«) in noga.', 'Small labels ("Order", "Carrier") and the footer.'),
+                  color('backgroundColor', 'Ozadje strani', 'Page background', 'Površina okoli kartice.', 'The area around the card.'),
+                  color('cardColor', 'Ozadje kartice', 'Card background', 'Bel okvir z vsebino.', 'The box that holds the content.'),
+                  color('borderColor', 'Barva črt', 'Border colour', 'Robovi kartice in črte med vrsticami.', 'Card edges and the lines between rows.'),
                 ],
               },
               { name: 'radius', type: 'number', label: { sl: 'Zaobljenost vogalov (px)', en: 'Corner radius (px)' }, admin: { description: { sl: 'Kartica in gumb. 0 = ostri vogali. Privzeto 8.', en: 'Card and button. 0 = square corners. Default 8.' } } },
@@ -210,7 +229,7 @@ export type ResolvedCarrier = {
 }
 
 /** Stored credentials of one carrier, decrypted. A value that cannot be decrypted is dropped and reported. */
-function decryptScreen(carrier: Carrier, screen: Doc, req: PayloadRequest): { values: Doc; problem?: string } {
+export function decryptScreen(carrier: Carrier, screen: Doc, req: PayloadRequest): { values: Doc; problem?: string } {
   const values = { ...screen }
   let problem: string | undefined
   for (const f of carrier.settings) {

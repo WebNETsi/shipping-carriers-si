@@ -7,9 +7,10 @@ import {
   labelFormat
 } from "../chunk-RGBRMRDO.js";
 import {
+  FINAL_DELIVERY_STATES,
   mergeSettings,
   settingsFromEnv
-} from "../chunk-VUCOMWQH.js";
+} from "../chunk-3LUY73VV.js";
 import {
   GURS_ATTRIBUTION,
   geocodeGurs,
@@ -70,6 +71,10 @@ function localeOf(req, forced) {
   const lang = String(req?.i18n?.language ?? "sl").toLowerCase();
   return lang.startsWith("sl") ? "sl" : "en";
 }
+
+// src/payload/more.ts
+import { timingSafeEqual } from "crypto";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 // src/payload/secrets.ts
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
@@ -154,6 +159,13 @@ function choiceField(args) {
 var addressSearchField = (name = "addressSearch", targets) => ({ name, type: "ui", admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } });
 var CARRIER_SWITCHES_COMPONENT = "@webnetsi/shipping-carriers/payload/client#CarrierSwitches";
 var carrierSwitchesField = (carriers, name = "carrierSwitches") => ({ name, type: "ui", admin: { components: { Field: { path: CARRIER_SWITCHES_COMPONENT, clientProps: { carriers } } } } });
+var CARRIER_TOOLS_COMPONENT = "@webnetsi/shipping-carriers/payload/client#CarrierTools";
+var COLOR_COMPONENT = "@webnetsi/shipping-carriers/payload/client#ColorField";
+var carrierToolsField = (carrier, carrierName, fields, name = "carrierTools") => ({ name, type: "ui", admin: { components: { Field: { path: CARRIER_TOOLS_COMPONENT, clientProps: { carrier, carrierName, fields } } } } });
+var colorField = (args) => ({ name: args.name, type: "text", label: args.label, admin: { ...args.description ? { description: args.description } : {}, components: { Field: { path: COLOR_COMPONENT } } } });
+var LABEL_HELP_COMPONENT = "@webnetsi/shipping-carriers/payload/client#LabelHelp";
+var BULK_COMPONENT = "@webnetsi/shipping-carriers/payload/client#BulkShipping";
+var labelHelpField = (collection, name = "labelHelp") => ({ name, type: "ui", admin: { components: { Field: { path: LABEL_HELP_COMPONENT, clientProps: { collection } } } } });
 var EMAIL_NOTICE_COMPONENT = "@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice";
 var emailNoticeField = (kind, name = "emailNotice") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_NOTICE_COMPONENT, clientProps: { kind } } } } });
 var emailPreviewField = (name = "emailPreview", group = "email") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_PREVIEW_COMPONENT, clientProps: { group } } } } });
@@ -245,7 +257,27 @@ var shippingGroupField = (name = "shipping") => ({
         { name: "cancelledNumber", type: "text", label: { sl: "Preklicana \u0161tevilka", en: "Cancelled number" }, admin: { width: "50%" } }
       ]
     },
-    { name: "error", type: "textarea", label: { sl: "Napaka prevoznika", en: "Carrier error" } }
+    { name: "error", type: "textarea", label: { sl: "Napaka prevoznika", en: "Carrier error" } },
+    {
+      type: "row",
+      fields: [
+        { name: "deliveryState", type: "text", label: { sl: "Stanje dostave (oznaka)", en: "Delivery state (code)" }, admin: { width: "25%" } },
+        { name: "deliveryStatus", type: "text", label: { sl: "Stanje dostave", en: "Delivery status" }, admin: { width: "25%" } },
+        { name: "deliveryCheckedAt", type: "date", index: true, label: { sl: "Stanje preverjeno", en: "Status checked" }, admin: { width: "25%", ...dt } },
+        { name: "deliveredAt", type: "date", label: { sl: "Dostavljeno", en: "Delivered" }, admin: { width: "25%", ...dt } }
+      ]
+    },
+    {
+      type: "row",
+      fields: [
+        { name: "returnCarrier", type: "text", label: { sl: "Vra\u010Dilo: prevoznik", en: "Return: carrier" }, admin: { width: "20%" } },
+        { name: "returnKind", type: "text", label: { sl: "Vra\u010Dilo: vrsta", en: "Return: kind" }, admin: { width: "20%" } },
+        { name: "returnNumber", type: "text", label: { sl: "Vra\u010Dilo: \u0161tevilka", en: "Return: number" }, admin: { width: "20%" } },
+        { name: "returnRef", type: "text", label: { sl: "Vra\u010Dilo: oznaka", en: "Return: reference" }, admin: { width: "20%" } },
+        { name: "returnCreatedAt", type: "date", label: { sl: "Vra\u010Dilo ustvarjeno", en: "Return created" }, admin: { width: "20%", ...dt } }
+      ]
+    },
+    { name: "returnEmailSentAt", type: "date", label: { sl: "Nalepka za vra\u010Dilo poslana kupcu", en: "Return label e-mailed" }, admin: dt }
   ]
 });
 var trackingNumberField = (name = "trackingNumber") => ({ name, type: "text", label: { sl: "\u0160tevilka za sledenje", en: "Tracking number" } });
@@ -266,6 +298,8 @@ var shippingPanelField = (name = "shippingPanel", options = {}) => ({
   name,
   type: "ui",
   admin: {
+    // The panel is for the order screen; as a list column it would only say "<No Shipping Panel>".
+    disableListColumn: true,
     components: {
       Field: options.className || options.styles === false ? { path: PANEL_COMPONENT, clientProps: { className: options.className, styles: options.styles !== false } } : PANEL_COMPONENT
     }
@@ -286,7 +320,7 @@ function hasField(fields, name) {
   return false;
 }
 function groupFieldType(fields, group, name) {
-  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : x.type === "tabs" ? (x.tabs ?? []).flatMap((t) => t.name ? [] : flat(t.fields ?? [])) : [x]);
+  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : x.type === "tabs" ? (x.tabs ?? []).flatMap((t2) => t2.name ? [] : flat(t2.fields ?? [])) : [x]);
   const g = flat(fields).find((f) => f.name === group && f.type === "group");
   return g ? flat(g.fields ?? []).find((f) => f.name === name)?.type : void 0;
 }
@@ -300,7 +334,7 @@ function completeGroup(fields, name) {
       return missing.length ? { ...f, fields: [...f.fields ?? [], ...missing] } : f;
     }
     if (f.type === "row" || f.type === "collapsible") return { ...f, fields: walk(f.fields ?? []) };
-    if (f.type === "tabs") return { ...f, tabs: (f.tabs ?? []).map((t) => t.name ? t : { ...t, fields: walk(t.fields ?? []) }) };
+    if (f.type === "tabs") return { ...f, tabs: (f.tabs ?? []).map((t2) => t2.name ? t2 : { ...t2, fields: walk(t2.fields ?? []) }) };
     return f;
   });
   return walk(fields);
@@ -815,21 +849,23 @@ function settingToField(f, slug, group) {
     f.env ? `${l === "sl" ? "Prazno = spremenljivka okolja" : "Empty = environment variable"} ${f.env}${f.default !== void 0 && f.default !== "" ? ` (${l === "sl" ? "privzeto" : "default"} ${f.default})` : ""}` : ""
   ].filter(Boolean).join(" \u2014 ");
   const admin = { description: { sl: description("sl"), en: description("en") } };
+  const label = f.required ? { sl: `${f.label.sl} *`, en: `${f.label.en} *` } : f.label;
   if (f.type === "addressSearch") return addressSearchField(f.name, f.targets);
   if (f.options?.length) {
     const def = f.options.find((o) => o.value === String(f.default ?? ""));
-    return choiceField({ name: f.name, label: f.label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : void 0 });
+    return choiceField({ name: f.name, label, options: f.options, description: admin.description, placeholder: def ? { sl: `Privzeto: ${def.label}`, en: `Default: ${def.label}` } : void 0 });
   }
-  if (f.type === "number") return { name: f.name, type: "number", label: f.label, admin };
-  if (f.type === "checkbox") return { name: f.name, type: "checkbox", label: f.label, admin };
+  if (f.type === "number") return { name: f.name, type: "number", label, admin };
+  if (f.type === "checkbox") return { name: f.name, type: "checkbox", label, admin };
   return {
     name: f.name,
     type: "text",
-    label: f.label,
+    label,
     admin: { ...admin, ...f.type === "secret" ? { autoComplete: "off" } : {} },
     ...f.type === "secret" ? { hooks: secretHooks(slug, group, f.name) } : {}
   };
 }
+var color = (name, sl, en, descSl, descEn) => colorField({ name, label: { sl, en }, description: { sl: descSl, en: descEn } });
 var text = (name, sl, en, descSl, descEn) => ({
   name,
   type: "text",
@@ -882,6 +918,7 @@ function settingsGlobal(o, access) {
                   { name: "labelMarginMm", type: "number", label: { sl: "Rob okoli nalepke (mm)", en: "Margin around the label (mm)" }, admin: { width: "50%", description: { sl: "Privzeto 3.", en: "Default 3." } } }
                 ]
               },
+              labelHelpField(o.collection),
               {
                 name: "sender",
                 type: "group",
@@ -899,6 +936,8 @@ function settingsGlobal(o, access) {
             name: c.id,
             label: c.name,
             fields: [
+              // Status, test-mode warning and the "check the connection" button.
+              carrierToolsField(c.id, c.name, c.settings.filter((f) => f.type !== "addressSearch").map((f) => f.name)),
               { name: "enabled", type: "checkbox", defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } },
               ...c.settings.map((f) => settingToField(f, o.settings.slug, c.id)),
               ...o.checkout ? ratesFields(c) : []
@@ -918,6 +957,15 @@ function settingsGlobal(o, access) {
                   text("siteUrl", "Naslov trgovine (URL)", "Shop URL", "Klik na logotip odpre to stran, npr. https://www.trgovina.si.", "A click on the logo opens this page, e.g. https://www.shop.com.")
                 ]
               },
+              ...o.settings.mediaCollection ? [
+                {
+                  name: "logo",
+                  type: "upload",
+                  relationTo: o.settings.mediaCollection,
+                  label: { sl: "Logotip", en: "Logo" },
+                  admin: { description: { sl: "Izberite ali nalo\u017Eite sliko PNG ali JPG (ne SVG). Ima prednost pred naslovom URL spodaj.", en: "Choose or upload a PNG or JPG (not SVG). Wins over the URL below." } }
+                }
+              ] : [],
               {
                 type: "row",
                 fields: [
@@ -935,20 +983,20 @@ function settingsGlobal(o, access) {
               {
                 type: "row",
                 fields: [
-                  text("primaryColor", "Glavna barva", "Primary colour", "Gumb, zna\u010Dka in \u0161tevilka za sledenje. Barve vpi\u0161ite kot #rrggbb, npr. #e30613.", "Button, badge and tracking number. Enter colours as #rrggbb, e.g. #e30613."),
-                  text("onPrimaryColor", "Besedilo na glavni barvi", "Text on primary", "Napis na gumbu in zna\u010Dki. Privzeto belo.", "Text on the button and badge. Default white."),
-                  text("headerColor", "Ozadje glave", "Header background", "Pas z logotipom na vrhu. Privzeto kot kartica.", "The strip with the logo at the top. Default: same as the card."),
-                  text("onHeaderColor", "Besedilo v glavi", "Header text", "Barva imena trgovine, kadar ni logotipa.", "Colour of the shop name when there is no logo.")
+                  color("primaryColor", "Glavna barva", "Primary colour", "Gumb, zna\u010Dka in \u0161tevilka za sledenje. Barve vpi\u0161ite kot #rrggbb, npr. #e30613.", "Button, badge and tracking number. Enter colours as #rrggbb, e.g. #e30613."),
+                  color("onPrimaryColor", "Besedilo na glavni barvi", "Text on primary", "Napis na gumbu in zna\u010Dki. Privzeto belo.", "Text on the button and badge. Default white."),
+                  color("headerColor", "Ozadje glave", "Header background", "Pas z logotipom na vrhu. Privzeto kot kartica.", "The strip with the logo at the top. Default: same as the card."),
+                  color("onHeaderColor", "Besedilo v glavi", "Header text", "Barva imena trgovine, kadar ni logotipa.", "Colour of the shop name when there is no logo.")
                 ]
               },
               {
                 type: "row",
                 fields: [
-                  text("textColor", "Barva besedila", "Text colour", "Naslov in glavno besedilo.", "Heading and body text."),
-                  text("mutedColor", "Barva oznak", "Muted colour", "Manj\u0161i napisi (\xBBNaro\u010Dilo\xAB, \xBBPrevoznik\xAB) in noga.", 'Small labels ("Order", "Carrier") and the footer.'),
-                  text("backgroundColor", "Ozadje strani", "Page background", "Povr\u0161ina okoli kartice.", "The area around the card."),
-                  text("cardColor", "Ozadje kartice", "Card background", "Bel okvir z vsebino.", "The box that holds the content."),
-                  text("borderColor", "Barva \u010Drt", "Border colour", "Robovi kartice in \u010Drte med vrsticami.", "Card edges and the lines between rows.")
+                  color("textColor", "Barva besedila", "Text colour", "Naslov in glavno besedilo.", "Heading and body text."),
+                  color("mutedColor", "Barva oznak", "Muted colour", "Manj\u0161i napisi (\xBBNaro\u010Dilo\xAB, \xBBPrevoznik\xAB) in noga.", 'Small labels ("Order", "Carrier") and the footer.'),
+                  color("backgroundColor", "Ozadje strani", "Page background", "Povr\u0161ina okoli kartice.", "The area around the card."),
+                  color("cardColor", "Ozadje kartice", "Card background", "Bel okvir z vsebino.", "The box that holds the content."),
+                  color("borderColor", "Barva \u010Drt", "Border colour", "Robovi kartice in \u010Drte med vrsticami.", "Card edges and the lines between rows.")
                 ]
               },
               { name: "radius", type: "number", label: { sl: "Zaobljenost vogalov (px)", en: "Corner radius (px)" }, admin: { description: { sl: "Kartica in gumb. 0 = ostri vogali. Privzeto 8.", en: "Card and button. 0 = square corners. Default 8." } } },
@@ -1069,6 +1117,388 @@ var mailHeaders = (saved, opts) => {
   return { ...from ? { from } : {}, ...replyTo ? { replyTo } : {}, ...bcc ? { bcc } : {} };
 };
 
+// src/payload/more.ts
+var T = {
+  sl: {
+    noneSelected: "Izberite vsaj eno naro\u010Dilo.",
+    tooMany: "Naenkrat lahko natisnete nalepke za najve\u010D 100 naro\u010Dil.",
+    noLabels: "Nobeno od izbranih naro\u010Dil \u0161e nima po\u0161iljke.",
+    noStatus: "Ta prevoznik ne omogo\u010Da preverjanja stanja dostave.",
+    syncForbidden: "Dostop zavrnjen.",
+    noReturns: "Ta prevoznik ne omogo\u010Da vra\u010Dil prek svojega servisa.",
+    noReturnKind: "Ta prevoznik ne omogo\u010Da te vrste vra\u010Dila.",
+    returnExists: "Vra\u010Dilo je za to naro\u010Dilo \u017Ee ustvarjeno ({n}).",
+    noReturn: "Naro\u010Dilo nima vra\u010Dila.",
+    noReturnLabel: "Za to vra\u010Dilo ni nalepke.",
+    shopAddress: "Vpi\u0161ite naslov trgovine (Nastavitve dostave \u2192 Splo\u0161no \u2192 Naslov po\u0161iljatelja).",
+    noMail: "Po\u0161iljanje e-po\u0161te v tej trgovini ni vklopljeno."
+  },
+  en: {
+    noneSelected: "Select at least one order.",
+    tooMany: "Labels can be printed for at most 100 orders at a time.",
+    noLabels: "None of the selected orders has a shipment yet.",
+    noStatus: "This carrier has no delivery-status lookup.",
+    syncForbidden: "Access denied.",
+    noReturns: "This carrier offers no returns through its service.",
+    noReturnKind: "This carrier does not offer this kind of return.",
+    returnExists: "A return already exists for this order ({n}).",
+    noReturn: "The order has no return.",
+    noReturnLabel: "There is no label for this return.",
+    shopAddress: "Enter the shop address (Shipping settings \u2192 General \u2192 Sender address).",
+    noMail: "Sending e-mail is not switched on in this shop."
+  }
+};
+var t = (l, k, n = "") => T[l === "en" ? "en" : "sl"][k].replace("{n}", String(n));
+async function sampleLabel() {
+  const mm = (n) => n * 72 / 25.4;
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([mm(105), mm(148)]);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const { width, height } = page.getSize();
+  const black = rgb(0, 0, 0);
+  page.drawRectangle({ x: mm(5), y: mm(5), width: width - mm(10), height: height - mm(10), borderColor: black, borderWidth: 1.2 });
+  page.drawRectangle({ x: mm(5), y: height - mm(25), width: width - mm(10), height: mm(20), color: black });
+  page.drawText("TEST", { x: mm(10), y: height - mm(19), size: 26, font: bold, color: rgb(1, 1, 1) });
+  page.drawText("105 x 148 mm (A6)", { x: mm(48), y: height - mm(17), size: 10, font, color: rgb(1, 1, 1) });
+  const lines = [
+    ["Janez Novak", 15, true],
+    ["Celovska cesta 492", 13, false],
+    ["1210 Ljubljana - Sentvid", 13, false],
+    ["SI", 13, false]
+  ];
+  let y = height - mm(40);
+  for (const [text2, size, strong] of lines) {
+    page.drawText(text2, { x: mm(10), y, size, font: strong ? bold : font, color: black });
+    y -= size + 6;
+  }
+  let x = mm(12);
+  const widths = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 1, 2, 1, 3];
+  widths.forEach((w, i) => {
+    if (i % 2 === 0) page.drawRectangle({ x, y: mm(30), width: w * 1.6, height: mm(28), color: black });
+    x += w * 1.6;
+  });
+  page.drawText("CE 000 000 000 SI", { x: mm(12), y: mm(23), size: 11, font: bold, color: black });
+  page.drawText("Rob okvirja je 5 mm od roba nalepke. / The frame is 5 mm from the label edge.", { x: mm(8), y: mm(10), size: 5.5, font, color: black });
+  return Buffer.from(await doc.save());
+}
+async function joinPdfs(files) {
+  const out = await PDFDocument.create();
+  for (const f of files) {
+    const src = await PDFDocument.load(f);
+    for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
+  }
+  return Buffer.from(await out.save());
+}
+var RETURN_MAIL = {
+  sl: { subject: "Nalepka za vra\u010Dilo \u2013 naro\u010Dilo #{order}", body: "Pozdravljeni,\n\nv priponki je nalepka za vra\u010Dilo paketa ({carrier}). Natisnite jo, nalepite na paket in ga oddajte na prevzemnem mestu prevoznika.\n\n\u0160tevilka za sledenje: {number}", label: "nalepka-za-vracilo" },
+  en: { subject: "Return label \u2013 order #{order}", body: "Hello,\n\nthe return label for your parcel ({carrier}) is attached. Print it, stick it on the parcel and hand it in at one of the carrier\u2019s drop-off points.\n\nTracking number: {number}", label: "return-label" },
+  de: { subject: "Retourenetikett \u2013 Bestellung #{order}", body: "Guten Tag,\n\nim Anhang finden Sie das Retourenetikett f\xFCr Ihr Paket ({carrier}). Bitte drucken Sie es aus, kleben Sie es auf das Paket und geben Sie es bei einer Annahmestelle des Paketdienstes ab.\n\nSendungsnummer: {number}", label: "retourenetikett" },
+  hr: { subject: "Naljepnica za povrat \u2013 narud\u017Eba #{order}", body: "Po\u0161tovani,\n\nu privitku je naljepnica za povrat paketa ({carrier}). Ispi\u0161ite je, zalijepite na paket i predajte ga na prijemnom mjestu dostavne slu\u017Ebe.\n\nBroj za pra\u0107enje: {number}", label: "naljepnica-za-povrat" },
+  sr: { subject: "Nalepnica za povrat \u2013 porud\u017Ebina #{order}", body: "Po\u0161tovani,\n\nu prilogu je nalepnica za povrat paketa ({carrier}). Od\u0161tampajte je, zalepite na paket i predajte ga na prijemnom mestu kurirske slu\u017Ebe.\n\nBroj za pra\u0107enje: {number}", label: "nalepnica-za-povrat" },
+  mk: { subject: "\u041D\u0430\u043B\u0435\u043F\u043D\u0438\u0446\u0430 \u0437\u0430 \u0432\u0440\u0430\u045C\u0430\u045A\u0435 \u2013 \u043D\u0430\u0440\u0430\u0447\u043A\u0430 #{order}", body: "\u041F\u043E\u0447\u0438\u0442\u0443\u0432\u0430\u043D\u0438,\n\n\u0432\u043E \u043F\u0440\u0438\u043B\u043E\u0433 \u0435 \u043D\u0430\u043B\u0435\u043F\u043D\u0438\u0446\u0430\u0442\u0430 \u0437\u0430 \u0432\u0440\u0430\u045C\u0430\u045A\u0435 \u043D\u0430 \u043F\u0430\u043A\u0435\u0442\u043E\u0442 ({carrier}). \u0418\u0441\u043F\u0435\u0447\u0430\u0442\u0435\u0442\u0435 \u0458\u0430, \u0437\u0430\u043B\u0435\u043F\u0435\u0442\u0435 \u0458\u0430 \u043D\u0430 \u043F\u0430\u043A\u0435\u0442\u043E\u0442 \u0438 \u043F\u0440\u0435\u0434\u0430\u0434\u0435\u0442\u0435 \u0433\u043E \u043D\u0430 \u043F\u0440\u0438\u0435\u043C\u043D\u043E \u043C\u0435\u0441\u0442\u043E \u043D\u0430 \u043A\u0443\u0440\u0438\u0440\u0441\u043A\u0430\u0442\u0430 \u0441\u043B\u0443\u0436\u0431\u0430.\n\n\u0411\u0440\u043E\u0458 \u0437\u0430 \u0441\u043B\u0435\u0434\u0435\u045A\u0435: {number}", label: "nalepnica-za-vrakanje" }
+};
+var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function moreEndpoints(o, h) {
+  const F = o.fields;
+  const { begin, loadOrder, save, stored: stored2, handleOf, labelKey, carrierMessage, json: json4, fail: fail2, pdf: pdf2, param: param2, readBody: readBody2 } = h;
+  const out = [];
+  const a6Of = async (rc, order) => {
+    const handle = handleOf(order);
+    const key = labelKey(rc.carrier.id, handle);
+    const kept = await o.labelStore.load(key);
+    if (kept) return kept;
+    const fresh = await rc.client.label(handle);
+    if (o.archiveLabels || rc.carrier.capabilities.storeLabel) await o.labelStore.save(key, fresh).catch(() => void 0);
+    return fresh;
+  };
+  const mayUse = async (req, id) => o.access ? Boolean(await o.access({ req, id })) : collectionAllows(o.collection, req, id);
+  out.push({
+    path: "/shipping/labels",
+    method: "get",
+    handler: async (req) => {
+      const b = await begin(req);
+      if (b.stop) return b.stop;
+      const { l, pick, general } = b;
+      const ids = [...new Set(String(param2(req, "ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
+      if (!ids.length) return fail2(t(l, "noneSelected"));
+      if (ids.length > 100) return fail2(t(l, "tooMany"));
+      const format = labelFormat(param2(req, "format"), general.labelFormat);
+      const files = [];
+      const printed = [];
+      const skipped = [];
+      for (const id of ids) {
+        try {
+          if (!await mayUse(req, id)) throw new Error("forbidden");
+          const order = await req.payload.findByID({ collection: o.collection, id, depth: 0, overrideAccess: true, req });
+          const s = stored2(order?.[F.group]);
+          const rc = pick(s.carrier);
+          if (!order?.[F.trackingNumber] || !s.ref || !rc) throw new Error("no shipment");
+          files.push(await a6Of(rc, order));
+          printed.push(order);
+        } catch {
+          skipped.push(id);
+        }
+      }
+      if (!files.length) return fail2(t(l, "noLabels"), 404);
+      try {
+        const file = await convertLabel(await joinPdfs(files), format, { marginMm: general.labelMarginMm });
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        for (const order of printed) {
+          const raw = stored2(order[F.group]).raw;
+          if (!raw.labelPrintedAt) await save(req, order.id, { [F.group]: { ...raw, labelPrintedAt: now } }).catch(() => void 0);
+        }
+        const res = pdf2(file, `nalepke-${printed.length}-${format}.pdf`);
+        res.headers.set("X-Labels-Printed", String(printed.length));
+        res.headers.set("X-Labels-Skipped", skipped.join(","));
+        return res;
+      } catch (err) {
+        return fail2(carrierMessage(l, err), 502);
+      }
+    }
+  });
+  out.push({
+    path: "/shipping/test-label",
+    method: "get",
+    handler: async (req) => {
+      const b = await begin(req);
+      if (b.stop) return b.stop;
+      const { general } = b;
+      const format = labelFormat(param2(req, "format"), general.labelFormat);
+      const m = Number(param2(req, "margin"));
+      const marginMm = param2(req, "margin") !== null && Number.isFinite(m) && m >= 0 && m <= 30 ? m : general.labelMarginMm;
+      return pdf2(await convertLabel(await sampleLabel(), format, { marginMm }), `testna-nalepka-${format}.pdf`);
+    }
+  });
+  const refreshStatus = async (req, rc, order) => {
+    const handle = handleOf(order);
+    if (!handle.trackingNumbers.length) return null;
+    let status;
+    if (rc.client.track) status = await rc.client.track(handle);
+    else if (rc.client.status) status = { state: "unknown", text: await rc.client.status(handle.trackingNumbers[0]) };
+    else return null;
+    const g = order[F.group] ?? {};
+    const previous = { state: g.deliveryState || "unknown", text: String(g.deliveryStatus ?? "") };
+    const changed = previous.state !== status.state || previous.text !== status.text;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    let data = {
+      [F.group]: {
+        ...g,
+        deliveryState: status.state,
+        deliveryStatus: status.text.slice(0, 500),
+        deliveryCheckedAt: now,
+        ...status.state === "delivered" && !g.deliveredAt ? { deliveredAt: status.at ?? now } : {}
+      }
+    };
+    if (changed) {
+      const extra = await o.hooks?.onDeliveryStatus?.({ order, req, carrier: rc.carrier, client: rc.client, status, previous });
+      if (extra && typeof extra === "object") data = { ...data, ...extra };
+    }
+    await save(req, order.id, data);
+    return { ...status, changed };
+  };
+  out.push({
+    path: "/:id/shipping/status",
+    method: "post",
+    handler: async (req) => {
+      const b = await begin(req);
+      if (b.stop) return b.stop;
+      const { l, pick } = b;
+      const order = await loadOrder(req);
+      const s = stored2(order?.[F.group]);
+      if (!order || !order[F.trackingNumber] || s.status !== "ok") return fail2(msg(l, "noParcel"), 404);
+      const rc = pick(s.carrier);
+      if (!rc) return fail2(msg(l, "carrierUnknown", s.carrier), 400);
+      try {
+        const status = await refreshStatus(req, rc, order);
+        if (!status) return fail2(t(l, "noStatus"), 400);
+        return json4({ ok: true, state: status.state, text: status.text, at: status.at ?? null, changed: status.changed });
+      } catch (err) {
+        return fail2(carrierMessage(l, err), 502);
+      }
+    }
+  });
+  out.push({
+    path: "/shipping/status-sync",
+    method: "post",
+    handler: async (req) => {
+      const secret = o.statusSync.secret;
+      const sent = String(req.headers?.get?.("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const byCron = Boolean(secret) && sent.length === secret.length && timingSafeEqual(Buffer.from(sent), Buffer.from(secret));
+      let b;
+      if (byCron) {
+        const saved = await loadSettings(o, req);
+        const usable = (await resolveCarriers(o, req, saved)).filter((c) => c.client);
+        b = { l: "sl", pick: (id) => usable.find((c) => c.carrier.id === String(id ?? "")) ?? null };
+      } else {
+        b = await begin(req);
+        if (b.stop) return json4({ error: t(b.l ?? "sl", "syncForbidden") }, 403);
+      }
+      const since = new Date(Date.now() - o.statusSync.maxAgeDays * 864e5).toISOString();
+      const g = F.group;
+      let docs = [];
+      try {
+        const found = await req.payload.find({
+          collection: o.collection,
+          depth: 0,
+          limit: o.statusSync.batch,
+          sort: `${g}.deliveryCheckedAt`,
+          overrideAccess: true,
+          req,
+          where: {
+            and: [
+              { [`${g}.status`]: { equals: "ok" } },
+              { [F.trackingNumber]: { exists: true } },
+              { [`${g}.submittedAt`]: { greater_than: since } },
+              { or: [{ [`${g}.deliveryState`]: { exists: false } }, { [`${g}.deliveryState`]: { not_in: FINAL_DELIVERY_STATES } }] }
+            ]
+          }
+        });
+        docs = found.docs;
+      } catch (err) {
+        return fail2(err?.message ?? String(err), 500);
+      }
+      const result = { checked: 0, changed: 0, delivered: 0, skipped: 0, failed: 0, errors: [] };
+      for (const order of docs) {
+        const rc = b.pick(stored2(order[g]).carrier);
+        if (!rc || !order[F.trackingNumber]) {
+          result.skipped++;
+          continue;
+        }
+        try {
+          const status = await refreshStatus(req, rc, order);
+          if (!status) {
+            await save(req, order.id, { [g]: { ...order[g] ?? {}, deliveryCheckedAt: (/* @__PURE__ */ new Date()).toISOString() } }).catch(() => void 0);
+            result.skipped++;
+            continue;
+          }
+          result.checked++;
+          if (status.changed) result.changed++;
+          if (status.changed && status.state === "delivered") result.delivered++;
+        } catch (err) {
+          result.failed++;
+          if (result.errors.length < 5) result.errors.push(`#${order.id}: ${String(err?.message ?? err).slice(0, 160)}`);
+          await save(req, order.id, { [g]: { ...order[g] ?? {}, deliveryCheckedAt: (/* @__PURE__ */ new Date()).toISOString() } }).catch(() => void 0);
+        }
+      }
+      return json4({ ok: true, ...result });
+    }
+  });
+  if (o.returns) {
+    const returnKey = (order) => `return-${order[F.group]?.returnCarrier}-${order[F.group]?.returnNumber || order[F.group]?.returnRef}`;
+    out.push({
+      path: "/:id/shipping/return",
+      method: "post",
+      handler: async (req) => {
+        const b = await begin(req);
+        if (b.stop) return b.stop;
+        const { l, pick, usable, saved } = b;
+        const order = await loadOrder(req);
+        if (!order) return fail2(msg(l, "noOrder"), 404);
+        const g = order[F.group] ?? {};
+        if (g.returnRef || g.returnNumber) return fail2(t(l, "returnExists", g.returnNumber || g.returnRef), 409);
+        const body = await readBody2(req);
+        const kind = body.kind === "pickup" ? "pickup" : "label";
+        const s = stored2(g);
+        const rc = pick(body.carrier ?? s.carrier ?? (usable.length === 1 ? usable[0].carrier.id : ""));
+        if (!rc) return fail2(msg(l, "carrierUnknown", String(body.carrier ?? s.carrier ?? "")), 400);
+        const can = rc.carrier.capabilities.returns;
+        if (!can || !rc.client.createReturn) return fail2(t(l, "noReturns"), 400);
+        if (!can[kind]) return fail2(t(l, "noReturnKind"), 400);
+        const m = await o.mapOrder({ order, req });
+        const a = { ...m.addressee ?? {}, ...body.from && typeof body.from === "object" ? body.from : {} };
+        const shop = generalSettings(saved).sender;
+        try {
+          const r = await rc.client.createReturn(
+            {
+              kind,
+              from: { name: String(a.name ?? ""), name2: a.name2 || void 0, street: [a.street, a.houseNumber].filter(Boolean).join(" "), postalCode: String(a.postalCode ?? ""), city: String(a.city ?? ""), country: String(a.country || "SI").toUpperCase(), phone: String(a.phone ?? ""), email: a.email || void 0 },
+              to: shop ? { name: shop.name, street: shop.street, postalCode: shop.postalCode, city: shop.city, contact: shop.contact || void 0, phone: shop.phone || void 0 } : void 0,
+              weightGrams: Math.max(0, Math.round(Number(body.weightGrams) || Number(g.weightGrams) || Number(m.weightGrams) || 0)),
+              parcels: Math.max(1, Math.round(Number(body.parcels) || 1)),
+              reference: String(m.reference || `Vracilo ${order.id}`).slice(0, 30),
+              originalTrackingNumber: order[F.trackingNumber] ? String(order[F.trackingNumber]) : void 0,
+              pickupDate: /^\d{4}-\d{2}-\d{2}$/.test(String(body.pickupDate ?? "")) ? String(body.pickupDate) : void 0,
+              note: body.note ? String(body.note).slice(0, 80) : void 0
+            },
+            { locale: l }
+          );
+          let data = { [F.group]: { ...g, returnCarrier: rc.carrier.id, returnKind: r.kind, returnNumber: r.trackingNumber, returnRef: r.ref, returnCreatedAt: (/* @__PURE__ */ new Date()).toISOString() } };
+          let warning = "";
+          if (r.label) {
+            try {
+              await o.labelStore.save(returnKey({ ...order, ...data }), r.label);
+            } catch (err) {
+              warning = msg(l, "labelNotStored", err?.message ?? String(err));
+            }
+          }
+          const extra = await o.hooks?.afterReturn?.({ order, req, carrier: rc.carrier, client: rc.client, result: r });
+          if (extra && typeof extra === "object") data = { ...data, ...extra };
+          await save(req, order.id, data);
+          return json4({ ok: true, kind: r.kind, trackingNumber: r.trackingNumber, trackingUrl: r.trackingUrl ?? "", ref: r.ref, hasLabel: Boolean(r.label), note: r.note ?? "", ...warning ? { warning } : {} });
+        } catch (err) {
+          if (err instanceof ShippingValidationError) return fail2(err.problems.join(" "), 400);
+          return fail2(carrierMessage(l, err), 502);
+        }
+      }
+    });
+    out.push({
+      path: "/:id/shipping/return/label",
+      method: "get",
+      handler: async (req) => {
+        const b = await begin(req);
+        if (b.stop) return b.stop;
+        const { l, general } = b;
+        const order = await loadOrder(req);
+        const g = order?.[F.group] ?? {};
+        if (!order || !(g.returnRef || g.returnNumber)) return fail2(t(l, "noReturn"), 404);
+        const a6 = await o.labelStore.load(returnKey(order));
+        if (!a6) return fail2(t(l, "noReturnLabel"), 404);
+        const format = labelFormat(param2(req, "format"), general.labelFormat);
+        return pdf2(await convertLabel(a6, format, { marginMm: general.labelMarginMm }), `vracilo-${g.returnNumber || order.id}-${format}.pdf`);
+      }
+    });
+    out.push({
+      path: "/:id/shipping/return/send",
+      method: "post",
+      handler: async (req) => {
+        const b = await begin(req);
+        if (b.stop) return b.stop;
+        const { l, saved } = b;
+        const order = await loadOrder(req);
+        const g = order?.[F.group] ?? {};
+        if (!order || !(g.returnRef || g.returnNumber)) return fail2(t(l, "noReturn"), 404);
+        if (o.sendTracking && !o.email) return fail2(t(l, "noMail"), 400);
+        const a6 = await o.labelStore.load(returnKey(order));
+        if (!a6) return fail2(t(l, "noReturnLabel"), 404);
+        const e = o.email ?? {};
+        const to = e.to ? e.to({ order, req }) : order.email;
+        if (!to) return fail2(msg(l, "noRecipient"));
+        const locale = String(e.locale?.({ order, req }) || order.locale || "sl").slice(0, 2).toLowerCase();
+        const text2 = RETURN_MAIL[locale] ?? RETURN_MAIL.en;
+        const carrierName = o.carriers.find((c) => c.id === g.returnCarrier)?.name ?? "";
+        const fill = (s) => s.replace("{order}", String(e.orderNumber ? e.orderNumber({ order }) : order.id)).replace("{carrier}", carrierName).replace("{number}", String(g.returnNumber || g.returnRef));
+        try {
+          const { bcc: _bcc, ...headers } = mailHeaders(saved, e);
+          await req.payload.sendEmail({
+            to,
+            subject: fill(text2.subject),
+            text: fill(text2.body),
+            html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2937">${esc(fill(text2.body)).replace(/\n/g, "<br>")}</div>`,
+            attachments: [{ filename: `${text2.label}-${g.returnNumber || order.id}.pdf`, content: a6, contentType: "application/pdf" }],
+            ...headers
+          });
+          await save(req, order.id, { [F.group]: { ...g, returnEmailSentAt: (/* @__PURE__ */ new Date()).toISOString() } });
+          return json4({ ok: true, sentTo: to });
+        } catch (err) {
+          return fail2(msg(l, "mailFailed", err?.message ?? String(err)), 502);
+        }
+      }
+    });
+  }
+  return out;
+}
+
 // src/payload/endpoints.ts
 var json2 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 var fail = (message, status = 400) => json2({ error: message }, status);
@@ -1128,11 +1558,30 @@ async function trackingEmailContext(o, req, order, saved, preview, localeOverrid
     trackingNumber: number,
     trackingUrl: String(order[F.trackingUrl] || ""),
     locale,
-    brand: brandFromSettings(saved, base),
+    brand: brandFromSettings(await withLogoFromLibrary(o, req, saved, base), base),
     codAmount: Number(order[F.group]?.codAmount) || 0,
     orderNumber: e.orderNumber ? e.orderNumber({ order }) : order.id,
     preview
   };
+}
+async function withLogoFromLibrary(o, req, saved, base) {
+  const picked = saved?.email?.logo;
+  const collection = o.settings?.mediaCollection;
+  if (!picked || !collection) return saved;
+  try {
+    const doc = typeof picked === "object" ? picked : await req.payload.findByID({ collection, id: picked, depth: 0, overrideAccess: true });
+    let url = String(doc?.url ?? "");
+    if (!url) return saved;
+    if (!/^https?:\/\//i.test(url)) {
+      const host = req.headers?.get?.("host");
+      const origin = String(req.payload?.config?.serverURL || saved.email?.siteUrl || base?.url || (host ? `${req.headers.get("x-forwarded-proto") || "https"}://${host}` : "")).replace(/\/+$/, "");
+      if (!origin) return saved;
+      url = `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
+    }
+    return { ...saved, email: { ...saved.email, logoUrl: url } };
+  } catch {
+    return saved;
+  }
 }
 async function renderTrackingEmail(o, ctx) {
   return o.email?.render ? await o.email.render(ctx) : buildTrackingEmail({
@@ -1152,7 +1601,36 @@ function defaultSender(req) {
   if (!address) return null;
   return e.defaultFromName ? `${e.defaultFromName} <${address}>` : String(address);
 }
-var EMAIL_FORM_FIELDS = ["brandName", "siteUrl", "logoUrl", "logoWidth", "supportEmail", "fontFamily", "primaryColor", "onPrimaryColor", "headerColor", "onHeaderColor", "textColor", "mutedColor", "backgroundColor", "cardColor", "borderColor", "radius", "footer", "from", "replyTo", "bcc"];
+var EMAIL_FORM_FIELDS = ["brandName", "siteUrl", "logo", "logoUrl", "logoWidth", "supportEmail", "fontFamily", "primaryColor", "onPrimaryColor", "headerColor", "onHeaderColor", "textColor", "mutedColor", "backgroundColor", "cardColor", "borderColor", "radius", "footer", "from", "replyTo", "bcc"];
+async function previewMail(o, req, body) {
+  const form = body.email && typeof body.email === "object" ? body.email : {};
+  const saved = await loadSettings(o, req);
+  const email = { ...saved.email ?? {} };
+  for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === "string" ? form[k].slice(0, 2e3) : typeof form[k] === "number" ? form[k] : null;
+  const merged = { ...saved, email };
+  const F = o.fields;
+  let order = null;
+  try {
+    const newest = (where) => req.payload.find({ collection: o.collection, limit: 1, depth: 0, sort: "-createdAt", overrideAccess: false, req, ...where ? { where } : {} });
+    order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: "" } }] })).docs[0] ?? (await newest()).docs[0] ?? null;
+  } catch {
+    order = null;
+  }
+  const sample = !order;
+  if (!order) order = { id: 1024, email: "kupec@example.com", locale: o.locale };
+  const wanted = typeof body.locale === "string" && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null;
+  const ctx = await trackingEmailContext(o, req, order, merged, true, wanted);
+  if (!ctx.trackingUrl) {
+    try {
+      const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id);
+      ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || "";
+    } catch {
+    }
+    if (!ctx.trackingUrl) ctx.trackingUrl = "https://example.com/sledenje";
+  }
+  const mail = await renderTrackingEmail(o, ctx);
+  return { saved, merged, order, sample, wanted, ctx, mail };
+}
 function emailPreviewEndpoint(o, staff) {
   return {
     path: "/shipping/email-preview",
@@ -1160,35 +1638,45 @@ function emailPreviewEndpoint(o, staff) {
     handler: async (req) => {
       const l = localeOf(req, o.locale);
       if (!req.user || !await staff({ req })) return fail(msg(l, "forbidden"), 403);
-      const body = await readBody(req);
-      const form = body.email && typeof body.email === "object" ? body.email : {};
-      const saved = await loadSettings(o, req);
-      const email = { ...saved.email ?? {} };
-      for (const k of EMAIL_FORM_FIELDS) if (k in form) email[k] = typeof form[k] === "string" ? form[k].slice(0, 2e3) : typeof form[k] === "number" ? form[k] : null;
-      const merged = { ...saved, email };
-      const F = o.fields;
-      let order = null;
       try {
-        const newest = (where) => req.payload.find({ collection: o.collection, limit: 1, depth: 0, sort: "-createdAt", overrideAccess: false, req, ...where ? { where } : {} });
-        order = (await newest({ and: [{ [F.trackingNumber]: { exists: true } }, { [F.trackingNumber]: { not_equals: "" } }] })).docs[0] ?? (await newest()).docs[0] ?? null;
-      } catch {
-        order = null;
-      }
-      const sample = !order;
-      if (!order) order = { id: 1024, email: "kupec@example.com", locale: o.locale };
-      const wanted = typeof body.locale === "string" && /^[a-z]{2}$/i.test(body.locale) ? body.locale.toLowerCase() : null;
-      try {
-        const ctx = await trackingEmailContext(o, req, order, merged, true, wanted);
-        if (!ctx.trackingUrl) {
-          try {
-            const rc = (await resolveCarriers(o, req, saved)).find((c) => c.client && c.carrier.id === ctx.carrier?.id);
-            ctx.trackingUrl = rc?.client?.trackingUrl(ctx.trackingNumber) || "";
-          } catch {
-          }
-          if (!ctx.trackingUrl) ctx.trackingUrl = "https://example.com/sledenje";
-        }
-        const mail = await renderTrackingEmail(o, ctx);
+        const { saved, merged, order, sample, wanted, ctx, mail } = await previewMail(o, req, await readBody(req));
         const headers = mailHeaders(merged, o.email);
+        const own = Boolean(o.email?.render);
+        const code = (await trackingEmailContext(o, req, order, { ...saved, email: {} }, true, wanted)).brand;
+        const cc = code.colors ?? {};
+        const defaults = {};
+        const put = (field, fromCode, fallback) => {
+          const v = fromCode === void 0 || fromCode === null || fromCode === "" ? void 0 : Array.isArray(fromCode) ? fromCode.join(" \xB7 ") : String(fromCode);
+          if (v !== void 0) defaults[field] = { value: v.slice(0, 200), source: "code" };
+          else if (own) defaults[field] = { value: "", source: "template" };
+          else if (fallback !== void 0 && fallback !== "") defaults[field] = { value: String(fallback), source: "default" };
+        };
+        put("brandName", code.name);
+        put("siteUrl", code.url);
+        put("logoUrl", code.logoUrl);
+        put("logoWidth", code.logoWidth, 160);
+        put("supportEmail", code.supportEmail);
+        put("fontFamily", code.fontFamily, "sistemska / system");
+        put("primaryColor", cc.primary, "#111827");
+        put("onPrimaryColor", cc.onPrimary, "#ffffff");
+        put("textColor", cc.text, "#1f2937");
+        put("mutedColor", cc.muted, "#6b7280");
+        put("backgroundColor", cc.background, "#f3f4f6");
+        put("cardColor", cc.card, "#ffffff");
+        put("borderColor", cc.border, "#e5e7eb");
+        put("headerColor", cc.header, cc.card ?? "#ffffff");
+        put("onHeaderColor", cc.onHeader, cc.text ?? "#1f2937");
+        put("radius", code.radius, 8);
+        put("footer", code.footer);
+        const sender = (field, fromCode, site) => {
+          const v = Array.isArray(fromCode) ? fromCode.join(", ") : fromCode ? String(fromCode) : "";
+          if (v) defaults[field] = { value: v, source: "code" };
+          else if (site) defaults[field] = { value: site, source: "site" };
+          else delete defaults[field];
+        };
+        sender("from", o.email?.from, defaultSender(req));
+        sender("replyTo", o.email?.replyTo);
+        sender("bcc", o.email?.bcc);
         return json2({
           subject: mail.subject,
           html: mail.html,
@@ -1198,11 +1686,39 @@ function emailPreviewEndpoint(o, staff) {
           replyTo: headers.replyTo ?? null,
           // With the shop's own template the look fields only matter if that template reads them.
           customTemplate: Boolean(o.email?.render),
+          defaults,
           sample,
           orderNumber: sample ? null : ctx.orderNumber
         });
       } catch (err) {
         return fail(err?.message ?? String(err), 500);
+      }
+    }
+  };
+}
+function emailTestEndpoint(o, staff) {
+  const sentAt = /* @__PURE__ */ new Map();
+  return {
+    path: "/shipping/email-test",
+    method: "post",
+    handler: async (req) => {
+      const l = localeOf(req, o.locale);
+      const sl = l === "sl";
+      if (!req.user || !await staff({ req })) return fail(msg(l, "forbidden"), 403);
+      const body = await readBody(req);
+      const to = String(body.to || req.user.email || "").trim();
+      if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to) || to.length > 200) return fail(sl ? "Vpi\u0161ite veljaven e-naslov." : "Enter a valid e-mail address.");
+      const key = String(req.user.id);
+      const recent = (sentAt.get(key) ?? []).filter((t2) => Date.now() - t2 < 6e4);
+      if (recent.length >= 5) return fail(sl ? "Preve\u010D testnih sporo\u010Dil. Po\u010Dakajte minuto." : "Too many test messages. Wait a minute.", 429);
+      sentAt.set(key, [...recent, Date.now()]);
+      try {
+        const { merged, mail } = await previewMail(o, req, body);
+        const { bcc: _bcc, ...headers } = mailHeaders(merged, o.email);
+        await req.payload.sendEmail({ to, subject: `[TEST] ${mail.subject}`, html: mail.html, ...mail.text ? { text: mail.text } : {}, ...headers });
+        return json2({ ok: true, sentTo: to, from: headers.from ?? defaultSender(req) });
+      } catch (err) {
+        return fail(msg(l, "mailFailed", err?.message ?? String(err)), 502);
       }
     }
   };
@@ -1332,6 +1848,9 @@ function createEndpoints(o) {
           canSendTracking,
           canPreviewEmail,
           canOrderPickupWithoutSender: Boolean(general.sender),
+          canReturn: o.returns,
+          hasShopAddress: Boolean(general.sender),
+          canMailReturn: Boolean(o.email) || !o.sendTracking,
           labelFormat: general.labelFormat,
           weightNote: m.weightNote ?? "",
           payOnDelivery: Boolean(m.payOnDelivery),
@@ -1505,7 +2024,7 @@ function createEndpoints(o) {
               if (rc.carrier.capabilities.storeLabel) return fail(`${msg(l, "labelGone")} ${carrierMessage(l, err)}`, 502);
               throw err;
             }
-            if (rc.carrier.capabilities.storeLabel) await o.labelStore.save(key, a6).catch(() => void 0);
+            if (o.archiveLabels || rc.carrier.capabilities.storeLabel) await o.labelStore.save(key, a6).catch(() => void 0);
           }
           const nativeA4 = format === "a4" && !fromStore && rc.client.labelA4 ? await rc.client.labelA4(h) : void 0;
           const file = await convertLabel(a6, format, { marginMm: general.labelMarginMm, nativeA4 });
@@ -1713,6 +2232,7 @@ function createEndpoints(o) {
       }
     });
   }
+  endpoints.push(...moreEndpoints(o, { begin, loadOrder, save, stored, handleOf, labelKey, carrierMessage, json: json2, fail, pdf, param, readBody }));
   return endpoints;
 }
 
@@ -1731,13 +2251,21 @@ var resolveOptions = (o) => ({
   addFields: o.addFields !== false,
   panel: o.panel !== false,
   panelOptions: typeof o.panel === "object" && o.panel ? o.panel : {},
-  settings: o.settings === false ? null : { slug: typeof o.settings === "object" && o.settings?.slug || SETTINGS_SLUG, group: typeof o.settings === "object" ? o.settings?.group : void 0, access: typeof o.settings === "object" ? o.settings?.access : void 0, enabledByDefault: typeof o.settings === "object" && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : void 0 },
+  settings: o.settings === false ? null : { slug: typeof o.settings === "object" && o.settings?.slug || SETTINGS_SLUG, group: typeof o.settings === "object" ? o.settings?.group : void 0, access: typeof o.settings === "object" ? o.settings?.access : void 0, enabledByDefault: typeof o.settings === "object" && Array.isArray(o.settings?.enabledByDefault) ? o.settings.enabledByDefault.map(String) : void 0, mediaCollection: typeof o.settings === "object" && typeof o.settings?.mediaCollection === "string" ? o.settings.mediaCollection : void 0 },
   checkout: o.checkout === false ? null : (() => {
     const c = typeof o.checkout === "object" && o.checkout ? o.checkout : {};
     return { pointsSlug: c.pointsSlug || POINTS_SLUG, endpoints: c.endpoints !== false, rateLimit: c.rateLimit ?? 60, rates: c.rates, geocode: c.geocode };
   })(),
   labelStore: o.labelStore ?? fileLabelStore(),
   updateContext: o.updateContext ?? { shippingUpdate: true },
+  archiveLabels: o.archiveLabels !== false,
+  statusSync: {
+    secret: String(o.statusSync?.secret ?? process.env.SHIPPING_CRON_SECRET ?? ""),
+    batch: Math.min(500, Math.max(1, Math.round(Number(o.statusSync?.batch) || 50))),
+    maxAgeDays: Math.min(365, Math.max(1, Math.round(Number(o.statusSync?.maxAgeDays) || 30)))
+  },
+  returns: o.returns !== false,
+  bulk: o.bulk !== false,
   locale: o.locale ?? "auto",
   fields: {
     group: o.fields?.group || "shipping",
@@ -1747,6 +2275,99 @@ var resolveOptions = (o) => ({
     delivery: o.fields?.delivery || "delivery"
   }
 });
+
+// src/payload/carrierTools.ts
+var json3 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+var empty = (v) => v === void 0 || v === null || v === "";
+var real = (f) => f.type !== "addressSearch";
+var missingOf = (carrier, s) => carrier.settings.filter((f) => real(f) && f.required && (empty(s[f.name]) || f.type === "number" && !Number(s[f.name]))).map((f) => ({ name: f.name, label: f.label }));
+async function describe(o, req, carrier, saved) {
+  const { values, problem } = decryptScreen(carrier, saved?.[carrier.id] ?? {}, req);
+  const { enabled: flag, ...screen } = values;
+  const fromEnv = settingsFromEnv(carrier);
+  const fromCode = await o.carrierSettings?.({ req, carrier }) ?? {};
+  const settings = mergeSettings(mergeSettings(fromEnv, screen), fromCode);
+  const enabled = (flag ?? enabledByDefault(o, carrier.id)) !== false;
+  const missing = missingOf(carrier, settings);
+  let test = null;
+  if (!missing.length && carrier.isConfigured(settings)) {
+    try {
+      test = Boolean(carrier.connect(settings).test);
+    } catch {
+      test = null;
+    }
+  }
+  const hints = {};
+  for (const f of carrier.settings) {
+    if (!real(f) || f.type === "checkbox") continue;
+    const secret = f.type === "secret";
+    const show = (v) => secret ? void 0 : (f.options?.find((x) => x.value === String(v))?.label ?? String(v)).slice(0, 120);
+    if (!empty(fromCode[f.name])) hints[f.name] = { source: "code", value: show(fromCode[f.name]) };
+    else if (!empty(screen[f.name])) continue;
+    else if (f.env && !empty(process.env[f.env])) hints[f.name] = { source: "env", value: show(process.env[f.env]) };
+    else if (!empty(f.default)) hints[f.name] = { source: "default", value: show(f.default) };
+  }
+  return { id: carrier.id, name: carrier.name, enabled, configured: !missing.length && carrier.isConfigured(settings), test, missing, ...problem ? { problem } : {}, hints };
+}
+function carrierStatusEndpoint(o, staff) {
+  return {
+    path: "/shipping/carrier-status",
+    method: "get",
+    handler: async (req) => {
+      if (!req.user || !await staff({ req })) return json3({ error: msg(localeOf(req, o.locale), "forbidden") }, 403);
+      const saved = await loadSettings(o, req);
+      const carriers = [];
+      for (const c of o.carriers) carriers.push(await describe(o, req, c, saved));
+      return json3({ carriers });
+    }
+  };
+}
+function carrierCheckEndpoint(o, staff) {
+  const allow = createLimiter(20);
+  return {
+    path: "/shipping/carrier-check",
+    method: "post",
+    handler: async (req) => {
+      const l = localeOf(req, o.locale);
+      const sl = l === "sl";
+      if (!req.user || !await staff({ req })) return json3({ error: msg(l, "forbidden") }, 403);
+      if (!allow(`check:${req.user.id}`)) return json3({ ok: false, message: sl ? "Preve\u010D poskusov. Po\u010Dakajte minuto." : "Too many attempts. Wait a minute." }, 429);
+      let body = {};
+      try {
+        body = await req.json?.() ?? {};
+      } catch {
+        body = {};
+      }
+      const carrier = o.carriers.find((c) => c.id === String(body.carrier ?? ""));
+      if (!carrier) return json3({ ok: false, message: sl ? "Neznan prevoznik." : "Unknown carrier." }, 400);
+      const saved = await loadSettings(o, req);
+      const { values } = decryptScreen(carrier, saved?.[carrier.id] ?? {}, req);
+      const { enabled: _flag, ...screen } = values;
+      const form = body.values && typeof body.values === "object" ? body.values : {};
+      for (const f of carrier.settings) {
+        if (!real(f) || !(f.name in form)) continue;
+        const v = form[f.name];
+        if (f.type === "secret" && v === SECRET_MASK) continue;
+        if (empty(v)) delete screen[f.name];
+        else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") screen[f.name] = typeof v === "string" ? v.slice(0, 500) : v;
+      }
+      let settings = mergeSettings(settingsFromEnv(carrier), screen);
+      settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }));
+      const missing = missingOf(carrier, settings);
+      if (missing.length || !carrier.isConfigured(settings)) {
+        const names = missing.map((m) => m.label[sl ? "sl" : "en"]).join(", ");
+        return json3({ ok: false, missing, message: (sl ? "Manjkajo podatki" : "Missing") + (names ? `: ${names}` : ".") });
+      }
+      try {
+        const client = carrier.connect(settings);
+        const message = await client.check();
+        return json3({ ok: true, test: Boolean(client.test), message: String(message ?? "").slice(0, 600) });
+      } catch (err) {
+        return json3({ ok: false, message: String(err?.message ?? err).slice(0, 600) });
+      }
+    }
+  };
+}
 
 // src/payload/plugin.ts
 var shippingPlugin = (options) => (incoming) => {
@@ -1759,6 +2380,12 @@ var shippingPlugin = (options) => (incoming) => {
   const collections = incoming.collections ?? [];
   if (!collections.some((c) => c.slug === o.collection)) {
     throw new Error(`@webnetsi/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`);
+  }
+  if (o.settings) {
+    const wanted = typeof options.settings === "object" ? options.settings?.mediaCollection : void 0;
+    const uploads = collections.filter((c) => Boolean(c.upload));
+    o.settings.mediaCollection = wanted === false ? void 0 : typeof wanted === "string" ? uploads.some((c) => c.slug === wanted) ? wanted : void 0 : (uploads.find((c) => c.slug === "media") ?? uploads[0])?.slug;
+    if (typeof wanted === "string" && !o.settings.mediaCollection) throw new Error(`@webnetsi/shipping-carriers: settings.mediaCollection "${wanted}" is not an upload collection in this config.`);
   }
   if (o.settings && (incoming.globals ?? []).some((g) => g.slug === o.settings.slug)) {
     throw new Error(`@webnetsi/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`);
@@ -1774,7 +2401,7 @@ var shippingPlugin = (options) => (incoming) => {
   return {
     ...incoming,
     custom: { ...incoming.custom ?? {}, [CUSTOM_KEY]: o },
-    endpoints: [...incoming.endpoints ?? [], ...o.settings ? [addressSearchEndpoint(settingsAccess), ...o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess)]] : [], ...o.checkout ? checkoutEndpoints(o, settingsAccess) : []],
+    endpoints: [...incoming.endpoints ?? [], ...o.settings ? [addressSearchEndpoint(settingsAccess), carrierStatusEndpoint(o, settingsAccess), carrierCheckEndpoint(o, settingsAccess), ...o.sendTracking ? [] : [emailPreviewEndpoint(o, settingsAccess), emailTestEndpoint(o, settingsAccess)]] : [], ...o.checkout ? checkoutEndpoints(o, settingsAccess) : []],
     globals: o.settings ? [...incoming.globals ?? [], settingsGlobal(o, settingsAccess)] : incoming.globals,
     collections: [...collections, ...o.checkout ? [pickupPointsCollection(o, settingsAccess)] : []].map((c) => {
       if (c.slug !== o.collection) return c;
@@ -1790,7 +2417,8 @@ var shippingPlugin = (options) => (incoming) => {
       }
       o.numericProcessNumber = groupFieldType(fields, o.fields.group, "processNumber") === "number";
       if (o.panel && !hasField(fields, "shippingPanel")) fields.unshift(shippingPanelField("shippingPanel", o.panelOptions));
-      return { ...c, fields, endpoints: c.endpoints === false ? false : [...c.endpoints ?? [], ...createEndpoints(o)] };
+      const admin = o.bulk ? { ...c.admin ?? {}, components: { ...c.admin?.components ?? {}, beforeListTable: [...c.admin?.components?.beforeListTable ?? [], { path: BULK_COMPONENT, clientProps: { collection: o.collection } }] } } : c.admin;
+      return { ...c, ...admin ? { admin } : {}, fields, endpoints: c.endpoints === false ? false : [...c.endpoints ?? [], ...createEndpoints(o)] };
     })
   };
 };

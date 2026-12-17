@@ -1,4 +1,6 @@
 // src/types.ts
+var DELIVERY_STATES = ["created", "in_transit", "out_for_delivery", "ready_for_pickup", "delivered", "returned", "problem", "cancelled", "unknown"];
+var FINAL_DELIVERY_STATES = ["delivered", "returned", "cancelled"];
 function settingsFromEnv(carrier, env = process.env) {
   const out = {};
   for (const f of carrier.settings) {
@@ -51,6 +53,8 @@ function phoneNational(raw, country, home = "SI") {
 var money = (n) => Math.round(n * 100) / 100;
 
 export {
+  DELIVERY_STATES,
+  FINAL_DELIVERY_STATES,
   settingsFromEnv,
   mergeSettings,
   hasRequired,

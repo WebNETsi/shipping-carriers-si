@@ -2,24 +2,337 @@
 "use client";
 
 // src/payload/client.tsx
-import { useCallback, useEffect as useEffect2, useMemo, useState as useState2 } from "react";
-import { useConfig as useConfig2, useDocumentInfo, useTranslation as useTranslation2 } from "@payloadcms/ui";
+import { useCallback, useEffect as useEffect3, useMemo, useState as useState3 } from "react";
+import { useConfig as useConfig3, useDocumentInfo, useTranslation as useTranslation3 } from "@payloadcms/ui";
+
+// src/payload/bulk.tsx
+import { useEffect, useRef, useState } from "react";
+import { useConfig, useSelection, useTranslation } from "@payloadcms/ui";
+import { jsx, jsxs } from "react/jsx-runtime";
+var TEXT = {
+  sl: {
+    open: (n) => `Po\u0161iljke za izbrana naro\u010Dila (${n})`,
+    hint: "Ozna\u010Dite naro\u010Dila v seznamu, nato tukaj pregledate, ustvarite po\u0161iljke in natisnete vse nalepke naenkrat.",
+    title: "Po\u0161iljke za izbrana naro\u010Dila",
+    close: "Zapri",
+    order: "Naro\u010Dilo",
+    addressee: "Naslovnik",
+    carrier: "Prevoznik",
+    service: "Storitev",
+    weight: "Masa (g)",
+    parcels: "Paketov",
+    cod: "Odkupnina",
+    state: "Stanje",
+    loading: "Nalagam \u2026",
+    ready: "Pripravljeno",
+    shipped: "Po\u0161iljka obstaja",
+    created: "Ustvarjeno",
+    processing: "Prevoznik \u0161e obdeluje",
+    working: "Po\u0161iljam \u2026",
+    notConfigured: "Noben prevoznik ni nastavljen",
+    create: (n) => `Ustvari po\u0161iljke (${n})`,
+    creating: (i, n) => `Ustvarjam ${i} od ${n} \u2026`,
+    print: (n) => `Natisni nalepke (${n})`,
+    printing: "Pripravljam nalepke \u2026",
+    include: "Vklju\u010Di naro\u010Dilo",
+    summary: (ok, bad) => `Ustvarjeno: ${ok}${bad ? ` \xB7 ni uspelo: ${bad} (razlog je v vrstici)` : ""}.`,
+    confirm: (n) => `Ustvarim ${n} po\u0161iljk pri prevoznikih? Vsaka je prava po\u0161iljka.`,
+    tooMany: "Naenkrat lahko obdelate najve\u010D 100 naro\u010Dil.",
+    reload: "Osve\u017Ei seznam naro\u010Dil"
+  },
+  en: {
+    open: (n) => `Shipments for the selected orders (${n})`,
+    hint: "Tick orders in the list, then review them here, create the shipments and print all labels at once.",
+    title: "Shipments for the selected orders",
+    close: "Close",
+    order: "Order",
+    addressee: "Addressee",
+    carrier: "Carrier",
+    service: "Service",
+    weight: "Weight (g)",
+    parcels: "Parcels",
+    cod: "COD",
+    state: "State",
+    loading: "Loading\u2026",
+    ready: "Ready",
+    shipped: "Shipment exists",
+    created: "Created",
+    processing: "The carrier is still processing",
+    working: "Sending\u2026",
+    notConfigured: "No carrier is configured",
+    create: (n) => `Create shipments (${n})`,
+    creating: (i, n) => `Creating ${i} of ${n}\u2026`,
+    print: (n) => `Print labels (${n})`,
+    printing: "Preparing the labels\u2026",
+    include: "Include the order",
+    summary: (ok, bad) => `Created: ${ok}${bad ? ` \xB7 failed: ${bad} (the reason is in the row)` : ""}.`,
+    confirm: (n) => `Create ${n} shipments at the carriers? Each one is a real shipment.`,
+    tooMany: "At most 100 orders can be handled at a time.",
+    reload: "Refresh the order list"
+  }
+};
+var CSS = `
+.wps-bulk{margin:0 0 calc(var(--base)*.8)}
+.wps-bulk-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.wps-bulk-bar span{font-size:12.5px;color:var(--theme-elevation-500)}
+.wps-bulk button,.wps-bulk select,.wps-bulk input[type="number"]{font:inherit;font-size:13px;height:32px;border:1px solid var(--theme-elevation-250);border-radius:4px;background:var(--theme-elevation-0);color:var(--theme-elevation-800)}
+.wps-bulk button{padding:0 14px;font-weight:600;cursor:pointer}
+.wps-bulk button:disabled{opacity:.5;cursor:default}
+.wps-bulk button.wps-go{background:var(--theme-elevation-800);border-color:var(--theme-elevation-800);color:var(--theme-elevation-0)}
+.wps-bulk select{padding:0 6px;max-width:190px}
+.wps-bulk input[type="number"]{padding:0 6px;width:84px}
+.wps-bulk button:focus-visible,.wps-bulk select:focus-visible,.wps-bulk input:focus-visible{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:1px}
+.wps-bulk-panel{margin-top:12px;border:1px solid var(--theme-elevation-150);border-radius:6px;background:var(--theme-elevation-0)}
+.wps-bulk-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--theme-elevation-150)}
+.wps-bulk-head strong{font-size:14px}
+.wps-bulk-scroll{overflow-x:auto}
+.wps-bulk table{width:100%;border-collapse:collapse;font-size:13px}
+.wps-bulk th,.wps-bulk td{padding:8px 10px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--theme-elevation-100)}
+.wps-bulk th{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--theme-elevation-500);white-space:nowrap}
+.wps-bulk td small{display:block;color:var(--theme-elevation-500)}
+.wps-bulk-state[data-kind="ok"]{color:var(--theme-success-700,#166534);font-weight:600}
+.wps-bulk-state[data-kind="err"]{color:var(--theme-error-600,#b42318)}
+.wps-bulk-state[data-kind="mut"]{color:var(--theme-elevation-500)}
+.wps-bulk-foot{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px}
+.wps-bulk-foot span{font-size:13px;color:var(--theme-elevation-600)}
+`;
+function BulkShipping(props) {
+  const collection = props.collection ?? "orders";
+  const { config } = useConfig();
+  const { i18n } = useTranslation();
+  const t = String(i18n?.language ?? "sl").startsWith("sl") ? TEXT.sl : TEXT.en;
+  const api = `${config?.serverURL ?? ""}${config?.routes?.api ?? "/api"}/${collection}`;
+  const selection = useSelection();
+  const ids = Array.isArray(selection?.selectedIDs) ? selection.selectedIDs : typeof selection?.getSelectedIds === "function" ? selection.getSelectedIds() : [];
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState(null);
+  const [changed, setChanged] = useState(false);
+  const run = useRef(0);
+  const patch = (id, p) => setRows((list) => list.map((r) => r.id === id ? { ...r, ...p } : r));
+  const start = () => {
+    setNote(ids.length > 100 ? { kind: "err", text: t.tooMany } : null);
+    const list = ids.slice(0, 100);
+    setRows(list.map((id) => ({ id, loading: true, include: true, carrier: "", service: "", weightGrams: "", parcels: "1" })));
+    setOpen(true);
+    const mine = ++run.current;
+    const queue = [...list];
+    const worker = async () => {
+      for (let id = queue.shift(); id !== void 0; id = queue.shift()) {
+        try {
+          const r = await fetch(`${api}/${id}/shipping`, { credentials: "include" });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || r.statusText);
+          if (mine !== run.current) return;
+          const first = (d.carriers ?? []).find((c) => c.id === d.carrier) ?? d.carriers?.[0];
+          const shipped = Boolean(d.state?.trackingNumber) && d.state?.shipping?.status === "ok";
+          patch(id, {
+            loading: false,
+            data: d,
+            carrier: first?.id ?? "",
+            service: first?.service ?? "",
+            weightGrams: String(d.defaults?.weightGrams ?? ""),
+            parcels: String(d.defaults?.parcels ?? 1),
+            trackingNumber: shipped ? String(d.state.trackingNumber) : void 0,
+            include: !shipped && Boolean(d.configured),
+            result: shipped ? { kind: "mut", text: `${t.shipped}: ${d.state.trackingNumber}` } : d.state?.shipping?.status === "processing" ? { kind: "mut", text: t.processing } : !d.configured ? { kind: "err", text: t.notConfigured } : void 0
+          });
+        } catch (e) {
+          if (mine === run.current) patch(id, { loading: false, include: false, error: e.message, result: { kind: "err", text: e.message } });
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker(), worker()]);
+  };
+  useEffect(() => () => void run.current++, []);
+  const todo = rows.filter((r) => r.include && !r.loading && !r.trackingNumber && r.data?.configured && r.data?.state?.shipping?.status !== "processing");
+  const printable = rows.filter((r) => r.trackingNumber);
+  const createAll = async () => {
+    if (!todo.length || !window.confirm(t.confirm(todo.length))) return;
+    setNote(null);
+    let ok = 0;
+    let bad = 0;
+    let i = 0;
+    for (const row of todo) {
+      setBusy(t.creating(++i, todo.length));
+      patch(row.id, { result: { kind: "mut", text: t.working } });
+      try {
+        const r = await fetch(`${api}/${row.id}/shipping`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...row.data.defaults, carrier: row.carrier, service: row.service, weightGrams: Math.round(Number(row.weightGrams) || 0), parcels: Math.max(1, Math.round(Number(row.parcels) || 1)) })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 202) {
+          patch(row.id, { include: false, result: { kind: "mut", text: t.processing } });
+          continue;
+        }
+        if (!r.ok) throw new Error(d?.error || r.statusText);
+        ok++;
+        patch(row.id, { include: false, trackingNumber: String(d.trackingNumber ?? ""), result: { kind: "ok", text: `${t.created}: ${d.trackingNumber ?? ""}${d.warning ? ` \u2014 ${d.warning}` : ""}` } });
+      } catch (e) {
+        bad++;
+        patch(row.id, { result: { kind: "err", text: e.message } });
+      }
+    }
+    setBusy("");
+    setChanged(true);
+    setNote({ kind: bad ? "err" : "ok", text: t.summary(ok, bad) });
+  };
+  const printAll = async () => {
+    setBusy(t.printing);
+    setNote(null);
+    try {
+      const r = await fetch(`${api}/shipping/labels?ids=${printable.map((x) => encodeURIComponent(String(x.id))).join(",")}`, { credentials: "include" });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d?.error || r.statusText);
+      }
+      window.open(URL.createObjectURL(await r.blob()), "_blank");
+    } catch (e) {
+      setNote({ kind: "err", text: e.message });
+    } finally {
+      setBusy("");
+    }
+  };
+  const a = (r) => r.data?.defaults?.addressee ?? {};
+  const carriersOf = (r) => r.data?.carriers ?? [];
+  const servicesOf = (r) => carriersOf(r).find((c) => c.id === r.carrier)?.services ?? [];
+  return /* @__PURE__ */ jsxs("div", { className: "wps-bulk", children: [
+    /* @__PURE__ */ jsx("style", { children: CSS }),
+    /* @__PURE__ */ jsxs("div", { className: "wps-bulk-bar", children: [
+      /* @__PURE__ */ jsx("button", { type: "button", onClick: start, disabled: !ids.length || Boolean(busy), children: t.open(ids.length) }),
+      !ids.length && /* @__PURE__ */ jsx("span", { children: t.hint })
+    ] }),
+    open && /* @__PURE__ */ jsxs("div", { className: "wps-bulk-panel", role: "region", "aria-label": t.title, children: [
+      /* @__PURE__ */ jsxs("div", { className: "wps-bulk-head", children: [
+        /* @__PURE__ */ jsx("strong", { children: t.title }),
+        /* @__PURE__ */ jsx("button", { type: "button", onClick: () => setOpen(false), disabled: Boolean(busy), children: t.close })
+      ] }),
+      /* @__PURE__ */ jsx("div", { className: "wps-bulk-scroll", children: /* @__PURE__ */ jsxs("table", { children: [
+        /* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
+          /* @__PURE__ */ jsx("th", { "aria-label": t.include }),
+          /* @__PURE__ */ jsx("th", { children: t.order }),
+          /* @__PURE__ */ jsx("th", { children: t.addressee }),
+          /* @__PURE__ */ jsx("th", { children: t.carrier }),
+          /* @__PURE__ */ jsx("th", { children: t.service }),
+          /* @__PURE__ */ jsx("th", { children: t.weight }),
+          /* @__PURE__ */ jsx("th", { children: t.parcels }),
+          /* @__PURE__ */ jsx("th", { children: t.cod }),
+          /* @__PURE__ */ jsx("th", { children: t.state })
+        ] }) }),
+        /* @__PURE__ */ jsx("tbody", { children: rows.map((r) => {
+          const locked = Boolean(busy) || r.loading || Boolean(r.trackingNumber) || !r.data?.configured;
+          return /* @__PURE__ */ jsxs("tr", { children: [
+            /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("input", { type: "checkbox", "aria-label": `${t.include} #${r.id}`, checked: r.include, disabled: locked, onChange: (e) => patch(r.id, { include: e.target.checked }) }) }),
+            /* @__PURE__ */ jsxs("td", { children: [
+              "#",
+              r.id
+            ] }),
+            /* @__PURE__ */ jsxs("td", { children: [
+              a(r).name,
+              /* @__PURE__ */ jsx("small", { children: [a(r).street, [a(r).postalCode, a(r).city].filter(Boolean).join(" "), a(r).country].filter(Boolean).join(", ") })
+            ] }),
+            /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx(
+              "select",
+              {
+                "aria-label": `${t.carrier} #${r.id}`,
+                value: r.carrier,
+                disabled: locked,
+                onChange: (e) => {
+                  const c = carriersOf(r).find((x) => x.id === e.target.value);
+                  patch(r.id, { carrier: e.target.value, service: c?.service ?? c?.services?.[0]?.id ?? "" });
+                },
+                children: carriersOf(r).map((c) => /* @__PURE__ */ jsxs("option", { value: c.id, children: [
+                  c.name,
+                  c.test ? " (test)" : ""
+                ] }, c.id))
+              }
+            ) }),
+            /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("select", { "aria-label": `${t.service} #${r.id}`, value: r.service, disabled: locked, onChange: (e) => patch(r.id, { service: e.target.value }), children: servicesOf(r).map((s) => /* @__PURE__ */ jsx("option", { value: s.id, children: s.label }, s.id)) }) }),
+            /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("input", { type: "number", min: 0, "aria-label": `${t.weight} #${r.id}`, value: r.weightGrams, disabled: locked, onChange: (e) => patch(r.id, { weightGrams: e.target.value }) }) }),
+            /* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("input", { type: "number", min: 1, max: 99, "aria-label": `${t.parcels} #${r.id}`, value: r.parcels, disabled: locked, style: { width: 60 }, onChange: (e) => patch(r.id, { parcels: e.target.value }) }) }),
+            /* @__PURE__ */ jsx("td", { children: Number(r.data?.defaults?.codAmount) > 0 ? `${Number(r.data.defaults.codAmount).toFixed(2)} \u20AC` : "\u2014" }),
+            /* @__PURE__ */ jsx("td", { className: "wps-bulk-state", "data-kind": r.loading ? "mut" : r.result?.kind ?? "ok", children: r.loading ? t.loading : r.result?.text ?? t.ready })
+          ] }, String(r.id));
+        }) })
+      ] }) }),
+      /* @__PURE__ */ jsxs("div", { className: "wps-bulk-foot", children: [
+        /* @__PURE__ */ jsx("button", { type: "button", className: "wps-go", onClick: createAll, disabled: !todo.length || Boolean(busy), children: t.create(todo.length) }),
+        /* @__PURE__ */ jsx("button", { type: "button", onClick: printAll, disabled: !printable.length || Boolean(busy), children: t.print(printable.length) }),
+        changed && !busy && /* @__PURE__ */ jsx("button", { type: "button", onClick: () => window.location.reload(), children: t.reload }),
+        /* @__PURE__ */ jsx("span", { role: "status", "aria-live": "polite", style: note?.kind === "err" ? { color: "var(--theme-error-600,#b42318)" } : void 0, children: busy || note?.text || "" })
+      ] })
+    ] })
+  ] });
+}
 
 // src/payload/settingsFields.tsx
-import { useEffect, useId, useRef, useState } from "react";
-import { SelectInput, useConfig, useField, useForm, useFormFields, useTranslation } from "@payloadcms/ui";
-import { jsx, jsxs } from "react/jsx-runtime";
+import React2, { useEffect as useEffect2, useId, useRef as useRef2, useState as useState2, useSyncExternalStore } from "react";
+import { SelectInput, TextInput, useAuth, useConfig as useConfig2, useField, useForm, useFormFields, useFormModified, useTranslation as useTranslation2 } from "@payloadcms/ui";
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 var pickLabel = (l, lang) => l && typeof l === "object" ? l[lang] ?? l.en ?? Object.values(l)[0] ?? "" : l ?? "";
+var hints = /* @__PURE__ */ new Map();
+var hintSubs = /* @__PURE__ */ new Set();
+var subscribeHints = (fn) => (hintSubs.add(fn), () => void hintSubs.delete(fn));
+function setHints(prefix, entries) {
+  for (const k of [...hints.keys()]) if (k.startsWith(prefix)) hints.delete(k);
+  for (const [k, v] of Object.entries(entries)) if (v) hints.set(prefix + k, v);
+  hintSubs.forEach((fn) => fn());
+  if (typeof document === "undefined") return;
+  for (const [k, v] of Object.entries(entries)) {
+    const el = document.querySelector(`input[name="${prefix}${k}"],textarea[name="${prefix}${k}"]`);
+    if (el && !el.dataset.wpsOwn) el.placeholder = v;
+  }
+}
+var useHint = (path) => useSyncExternalStore(subscribeHints, () => hints.get(path) ?? "", () => "");
+var statuses = null;
+var statusLoad = null;
+var statusSubs = /* @__PURE__ */ new Set();
+var subscribeStatus = (fn) => (statusSubs.add(fn), () => void statusSubs.delete(fn));
+function loadStatus(api) {
+  statusLoad ??= fetch(`${api}/shipping/carrier-status`, { credentials: "include" }).then(async (r) => {
+    if (!r.ok) return;
+    const d = await r.json();
+    statuses = Array.isArray(d.carriers) ? d.carriers : null;
+    statusSubs.forEach((fn) => fn());
+  }).catch(() => {
+  }).finally(() => {
+    statusLoad = null;
+  });
+  return statusLoad;
+}
+function useCarrierStatus(api) {
+  const data = useSyncExternalStore(subscribeStatus, () => statuses, () => null);
+  const modified = useFormModified();
+  const was = useRef2(null);
+  useEffect2(() => {
+    if (was.current === null ? !statuses : was.current && !modified) void loadStatus(api);
+    was.current = modified;
+  }, [modified, api]);
+  return data;
+}
+var useLang = () => {
+  const { i18n } = useTranslation2();
+  return String(i18n?.language ?? "sl").startsWith("sl") ? "sl" : "en";
+};
+var useApi = () => {
+  const { config } = useConfig2();
+  return `${config?.serverURL ?? ""}${config?.routes?.api ?? "/api"}`;
+};
 function SettingSelect(props) {
   const { field, options = [], multiple = false, placeholder, readOnly } = props;
   const path = props.path ?? field?.name;
   const { value, setValue, showError } = useField({ path });
-  const { i18n } = useTranslation();
+  const { i18n } = useTranslation2();
   const lang = String(i18n?.language ?? "sl");
+  const hint = useHint(path);
   const list = options.map((o) => ({ label: pickLabel(o.label, lang), value: o.value }));
   const stored = multiple ? String(value ?? "").split(/[\s,;]+/).filter(Boolean) : value ? [String(value)] : [];
   for (const v of stored) if (!list.some((o) => o.value === v)) list.push({ label: v, value: v });
-  return /* @__PURE__ */ jsx(
+  return /* @__PURE__ */ jsx2(
     SelectInput,
     {
       path,
@@ -32,33 +345,33 @@ function SettingSelect(props) {
       options: list,
       hasMany: multiple,
       isClearable: true,
-      placeholder: pickLabel(placeholder, lang) || void 0,
+      placeholder: hint || pickLabel(placeholder, lang) || void 0,
       style: field?.admin?.width ? { "--field-width": field.admin.width } : void 0,
       value: multiple ? stored : stored[0] ?? "",
       onChange: (sel) => setValue(multiple ? Array.isArray(sel) ? sel.map((s) => s.value).join(", ") : "" : sel?.value ?? "")
     }
   );
 }
-var TEXT = {
+var TEXT2 = {
   sl: { label: "Poi\u0161\u010Di naslov", placeholder: "Za\u010Dnite pisati: ulica in hi\u0161na \u0161tevilka, kraj \u2026", none: "Ni zadetkov. Vpi\u0161ite naslov ro\u010Dno v polja spodaj.", failed: "Iskanje trenutno ni mogo\u010De. Vpi\u0161ite naslov ro\u010Dno.", source: "Vir: Geodetska uprava RS, Register naslovov" },
   en: { label: "Find address", placeholder: "Start typing: street and house number, town \u2026", none: "Nothing found. Enter the address by hand in the fields below.", failed: "Search is unavailable right now. Enter the address by hand.", source: "Source: Surveying and Mapping Authority of Slovenia, Register of Addresses" }
 };
 function AddressSearch(props) {
   const { targets = {}, field } = props;
-  const { config } = useConfig();
-  const { i18n } = useTranslation();
+  const { config } = useConfig2();
+  const { i18n } = useTranslation2();
   const { dispatchFields, setModified } = useForm();
-  const t = TEXT[String(i18n?.language ?? "sl")] ?? TEXT.en;
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState(null);
-  const [state, setState] = useState("idle");
-  const [active, setActive] = useState(-1);
-  const ctrl = useRef(null);
+  const t = TEXT2[String(i18n?.language ?? "sl")] ?? TEXT2.en;
+  const [q, setQ] = useState2("");
+  const [hits, setHits] = useState2(null);
+  const [state, setState] = useState2("idle");
+  const [active, setActive] = useState2(-1);
+  const ctrl = useRef2(null);
   const id = useId();
   const own = String(props.path ?? field?.name ?? "");
   const base = own.includes(".") ? own.slice(0, own.lastIndexOf(".") + 1) : "";
   const api = `${config?.serverURL ?? ""}${config?.routes?.api ?? "/api"}`;
-  useEffect(() => {
+  useEffect2(() => {
     const text = q.trim();
     if (text.length < 3) {
       setHits(null);
@@ -94,9 +407,9 @@ function AddressSearch(props) {
     setQ("");
     setHits(null);
   };
-  return /* @__PURE__ */ jsxs("div", { className: "field-type text wps-address-search", style: { position: "relative", marginBottom: "var(--base)" }, children: [
-    /* @__PURE__ */ jsx("label", { className: "field-label", htmlFor: id, children: pickLabel(props.label, String(i18n?.language ?? "sl")) || t.label }),
-    /* @__PURE__ */ jsx(
+  return /* @__PURE__ */ jsxs2("div", { className: "field-type text wps-address-search", style: { position: "relative", marginBottom: "var(--base)" }, children: [
+    /* @__PURE__ */ jsx2("label", { className: "field-label", htmlFor: id, children: pickLabel(props.label, String(i18n?.language ?? "sl")) || t.label }),
+    /* @__PURE__ */ jsx2(
       "input",
       {
         id,
@@ -124,7 +437,7 @@ function AddressSearch(props) {
         style: { width: "100%", padding: "0 15px", height: 40, border: "1px solid var(--theme-elevation-150)", borderRadius: "var(--style-radius-s, 3px)", background: "var(--theme-input-bg, var(--theme-elevation-0))", color: "var(--theme-elevation-800)", font: "inherit" }
       }
     ),
-    hits && hits.length > 0 && /* @__PURE__ */ jsx("ul", { id: `${id}-list`, role: "listbox", style: { listStyle: "none", margin: "4px 0 0", padding: 4, position: "absolute", zIndex: 20, left: 0, right: 0, background: "var(--theme-elevation-0)", border: "1px solid var(--theme-elevation-150)", borderRadius: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }, children: hits.map((h, i) => /* @__PURE__ */ jsx("li", { role: "option", "aria-selected": i === active, children: /* @__PURE__ */ jsx(
+    hits && hits.length > 0 && /* @__PURE__ */ jsx2("ul", { id: `${id}-list`, role: "listbox", style: { listStyle: "none", margin: "4px 0 0", padding: 4, position: "absolute", zIndex: 20, left: 0, right: 0, background: "var(--theme-elevation-0)", border: "1px solid var(--theme-elevation-150)", borderRadius: 4, boxShadow: "0 6px 20px rgba(0,0,0,.12)" }, children: hits.map((h, i) => /* @__PURE__ */ jsx2("li", { role: "option", "aria-selected": i === active, children: /* @__PURE__ */ jsx2(
       "button",
       {
         type: "button",
@@ -135,7 +448,7 @@ function AddressSearch(props) {
         children: h.label
       }
     ) }, `${h.label}-${i}`)) }),
-    /* @__PURE__ */ jsx("div", { className: "field-description", "aria-live": "polite", style: { marginTop: 6 }, children: state === "failed" ? t.failed : hits && hits.length === 0 ? t.none : t.source })
+    /* @__PURE__ */ jsx2("div", { className: "field-description", "aria-live": "polite", style: { marginTop: 6 }, children: state === "failed" ? t.failed : hits && hits.length === 0 ? t.none : t.source })
   ] });
 }
 var PREVIEW_LOCALES = ["sl", "en", "de", "hr", "sr", "mk"];
@@ -153,7 +466,12 @@ var PREVIEW_TEXT = {
     customBadge: "Lastna predloga",
     sample: "Vzor\u010Dni podatki \u2014 v trgovini \u0161e ni naro\u010Dila.",
     order: (n) => `Vzorec s podatki naro\u010Dila ${n}. Ni\u010D se ne po\u0161lje.`,
-    frame: "Predogled e-po\u0161te"
+    frame: "Predogled e-po\u0161te",
+    testLabel: "Po\u0161lji testno e-po\u0161to na",
+    testButton: "Po\u0161lji test",
+    testSending: "Po\u0161iljam \u2026",
+    testHint: "Po\u0161lje ta predogled (z oznako [TEST] v zadevi) prek po\u0161tnega stre\u017Enika spletne strani. Tako preverite, ali po\u0161ta res prispe in kdo je naveden kot po\u0161iljatelj.",
+    testSent: (to, from) => `Poslano na ${to}${from ? ` (po\u0161iljatelj: ${from})` : ""}. Preverite prejeto po\u0161to in mapo z vsiljeno po\u0161to.`
   },
   en: {
     title: "E-mail preview",
@@ -168,7 +486,12 @@ var PREVIEW_TEXT = {
     customBadge: "Own template",
     sample: "Sample data: the shop has no orders yet.",
     order: (n) => `Sample with the data of order ${n}. Nothing is sent.`,
-    frame: "E-mail preview"
+    frame: "E-mail preview",
+    testLabel: "Send a test e-mail to",
+    testButton: "Send test",
+    testSending: "Sending\u2026",
+    testHint: "Sends this preview (marked [TEST] in the subject) through the site\u2019s mail server, so you can check that mail arrives and who is shown as the sender.",
+    testSent: (to, from) => `Sent to ${to}${from ? ` (sender: ${from})` : ""}. Check the inbox and the spam folder.`
   }
 };
 var PREVIEW_CSS = `
@@ -192,6 +515,15 @@ var PREVIEW_CSS = `
 .wps-ep-note{padding:8px 12px;font-size:12.5px;line-height:1.45;color:var(--theme-elevation-600);border-top:1px solid var(--theme-elevation-150)}
 .wps-ep-note[data-kind="warn"]{background:var(--theme-warning-100,#fff7e0);color:var(--theme-warning-800,#6b4e00)}
 .wps-ep-note[data-kind="error"]{background:var(--theme-error-100,#fdecec);color:var(--theme-error-750,#8a1f1f)}
+.wps-ep-note[data-kind="ok"]{background:var(--theme-success-100,#e7f6ec);color:var(--theme-success-800,#14532d)}
+.wps-ep-send{padding:10px 12px 12px;border-top:1px solid var(--theme-elevation-150)}
+.wps-ep-send label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--theme-elevation-800)}
+.wps-ep-send > div:first-of-type{display:flex;gap:8px}
+.wps-ep-send input{flex:1;min-width:0;height:34px;padding:0 10px;font:inherit;font-size:13px;color:var(--theme-elevation-800);background:var(--theme-input-bg,var(--theme-elevation-0));border:1px solid var(--theme-elevation-200);border-radius:4px}
+.wps-ep-send button{flex:none;height:34px;padding:0 14px;font:inherit;font-size:13px;font-weight:600;color:var(--theme-elevation-0);background:var(--theme-elevation-800);border:1px solid var(--theme-elevation-800);border-radius:4px;cursor:pointer}
+.wps-ep-send button:disabled{opacity:.55;cursor:default}
+.wps-ep-send input:focus-visible,.wps-ep-send button:focus-visible{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:1px}
+.wps-ep-sendhint{margin-top:6px;font-size:12px;line-height:1.45;color:var(--theme-elevation-500)}
 @media (min-width:1280px){
   .render-fields:has(> .wps-email-preview){display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,44%);column-gap:calc(var(--base)*1.2);align-items:start}
   .render-fields:has(> .wps-email-preview) > *{grid-column:1;min-width:0}
@@ -201,8 +533,8 @@ var PREVIEW_CSS = `
 `;
 function EmailPreview(props) {
   const group = props.group ?? "email";
-  const { config } = useConfig();
-  const { i18n } = useTranslation();
+  const { config } = useConfig2();
+  const { i18n } = useTranslation2();
   const t = String(i18n?.language ?? "sl").startsWith("sl") ? PREVIEW_TEXT.sl : PREVIEW_TEXT.en;
   const api = `${config?.serverURL ?? ""}${config?.routes?.api ?? "/api"}`;
   const id = useId();
@@ -212,16 +544,16 @@ function EmailPreview(props) {
     for (const path of Object.keys(fields ?? {})) if (path.startsWith(prefix) && !path.slice(prefix.length).includes(".")) out[path.slice(prefix.length)] = fields[path]?.value ?? null;
     return JSON.stringify(out);
   });
-  const [locale, setLocale] = useState("");
-  const [phone, setPhone] = useState(false);
-  const [data, setData] = useState(null);
-  const [state, setState] = useState("loading");
-  const [error, setError] = useState("");
-  const [height, setHeight] = useState(520);
-  const ctrl = useRef(null);
-  const frame = useRef(null);
-  const first = useRef(true);
-  useEffect(() => {
+  const [locale, setLocale] = useState2("");
+  const [phone, setPhone] = useState2(false);
+  const [data, setData] = useState2(null);
+  const [state, setState] = useState2("loading");
+  const [error, setError] = useState2("");
+  const [height, setHeight] = useState2(520);
+  const ctrl = useRef2(null);
+  const frame = useRef2(null);
+  const first = useRef2(true);
+  useEffect2(() => {
     const timer = setTimeout(
       () => {
         first.current = false;
@@ -251,7 +583,7 @@ function EmailPreview(props) {
     );
     return () => clearTimeout(timer);
   }, [snapshot, locale, api]);
-  useEffect(() => () => ctrl.current?.abort(), []);
+  useEffect2(() => () => ctrl.current?.abort(), []);
   const fit = () => {
     try {
       const doc = frame.current?.contentDocument;
@@ -259,44 +591,63 @@ function EmailPreview(props) {
     } catch {
     }
   };
-  useEffect(() => {
+  useEffect2(() => {
     const again = setTimeout(fit, 400);
     return () => clearTimeout(again);
   }, [data?.html, phone]);
+  const defaultsKey = JSON.stringify(data?.defaults ?? {});
+  useEffect2(() => {
+    const sl = String(i18n?.language ?? "sl").startsWith("sl");
+    const label = { code: sl ? "Iz kode" : "From code", default: sl ? "Privzeto" : "Default", site: sl ? "Iz nastavitev spletne strani" : "From the site settings", template: sl ? "Dolo\u010Da predloga trgovine" : "Set by the shop\u2019s template" };
+    setHints(`${group}.`, Object.fromEntries(Object.entries(data?.defaults ?? {}).map(([field, d]) => [field, d.value ? `${label[d.source]}: ${d.value}` : label[d.source]])));
+  }, [defaultsKey, group]);
+  const { user } = useAuth();
+  const [to, setTo] = useState2("");
+  const [sending, setSending] = useState2(false);
+  const [sent, setSent] = useState2(null);
+  const sendTest = () => {
+    const address = (to || String(user?.email ?? "")).trim();
+    setSending(true);
+    setSent(null);
+    fetch(`${api}/shipping/email-test`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: JSON.parse(snapshot), to: address, ...locale ? { locale } : {} }) }).then(async (r) => {
+      const d = await r.json().catch(() => ({}));
+      setSent(r.ok ? { ok: true, text: t.testSent(String(d.sentTo ?? address), d.from ? String(d.from) : "") } : { ok: false, text: String(d?.error || r.status) });
+    }).catch((e) => setSent({ ok: false, text: String(e?.message ?? e) })).finally(() => setSending(false));
+  };
   const shown = locale || data?.locale || "sl";
-  return /* @__PURE__ */ jsxs("div", { className: "wps-email-preview", children: [
-    /* @__PURE__ */ jsx("style", { children: PREVIEW_CSS }),
-    /* @__PURE__ */ jsxs("section", { className: "wps-ep-box", "aria-labelledby": `${id}-title`, children: [
-      /* @__PURE__ */ jsxs("div", { className: "wps-ep-bar", children: [
-        /* @__PURE__ */ jsxs("strong", { id: `${id}-title`, children: [
+  return /* @__PURE__ */ jsxs2("div", { className: "wps-email-preview", children: [
+    /* @__PURE__ */ jsx2("style", { children: PREVIEW_CSS }),
+    /* @__PURE__ */ jsxs2("section", { className: "wps-ep-box", "aria-labelledby": `${id}-title`, children: [
+      /* @__PURE__ */ jsxs2("div", { className: "wps-ep-bar", children: [
+        /* @__PURE__ */ jsxs2("strong", { id: `${id}-title`, children: [
           t.title,
-          data?.customTemplate ? /* @__PURE__ */ jsx("span", { className: "wps-ep-badge", children: t.customBadge }) : null
+          data?.customTemplate ? /* @__PURE__ */ jsx2("span", { className: "wps-ep-badge", children: t.customBadge }) : null
         ] }),
-        /* @__PURE__ */ jsxs("div", { className: "wps-ep-tools", children: [
-          /* @__PURE__ */ jsx("select", { "aria-label": t.language, value: shown, onChange: (e) => setLocale(e.target.value), children: PREVIEW_LOCALES.concat(PREVIEW_LOCALES.includes(shown) ? [] : [shown]).map((l) => /* @__PURE__ */ jsx("option", { value: l, children: l.toUpperCase() }, l)) }),
-          /* @__PURE__ */ jsxs("span", { className: "wps-ep-seg", children: [
-            /* @__PURE__ */ jsx("button", { type: "button", "aria-pressed": !phone, onClick: () => setPhone(false), children: t.desktop }),
-            /* @__PURE__ */ jsx("button", { type: "button", "aria-pressed": phone, onClick: () => setPhone(true), children: t.phone })
+        /* @__PURE__ */ jsxs2("div", { className: "wps-ep-tools", children: [
+          /* @__PURE__ */ jsx2("select", { "aria-label": t.language, value: shown, onChange: (e) => setLocale(e.target.value), children: PREVIEW_LOCALES.concat(PREVIEW_LOCALES.includes(shown) ? [] : [shown]).map((l) => /* @__PURE__ */ jsx2("option", { value: l, children: l.toUpperCase() }, l)) }),
+          /* @__PURE__ */ jsxs2("span", { className: "wps-ep-seg", children: [
+            /* @__PURE__ */ jsx2("button", { type: "button", "aria-pressed": !phone, onClick: () => setPhone(false), children: t.desktop }),
+            /* @__PURE__ */ jsx2("button", { type: "button", "aria-pressed": phone, onClick: () => setPhone(true), children: t.phone })
           ] })
         ] })
       ] }),
-      data && /* @__PURE__ */ jsxs("div", { className: "wps-ep-head", children: [
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsxs("span", { children: [
+      data && /* @__PURE__ */ jsxs2("div", { className: "wps-ep-head", children: [
+        /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsxs2("span", { children: [
             t.subject,
             ":"
           ] }),
           data.subject
         ] }),
-        data.from ? /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsxs("span", { children: [
+        data.from ? /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsxs2("span", { children: [
             t.from,
             ":"
           ] }),
           data.from
         ] }) : null
       ] }),
-      /* @__PURE__ */ jsx("div", { className: "wps-ep-stage", "data-busy": state === "loading" && Boolean(data), "aria-busy": state === "loading", children: data ? /* @__PURE__ */ jsx(
+      /* @__PURE__ */ jsx2("div", { className: "wps-ep-stage", "data-busy": state === "loading" && Boolean(data), "aria-busy": state === "loading", children: data ? /* @__PURE__ */ jsx2(
         "iframe",
         {
           ref: frame,
@@ -306,13 +657,22 @@ function EmailPreview(props) {
           onLoad: fit,
           style: { height, maxWidth: phone ? 390 : void 0 }
         }
-      ) : /* @__PURE__ */ jsx("div", { style: { padding: "48px 0", fontSize: 13, color: "var(--theme-elevation-500)" }, children: state === "failed" ? "" : t.loading }) }),
-      state === "failed" && /* @__PURE__ */ jsxs("div", { className: "wps-ep-note", "data-kind": "error", role: "alert", children: [
+      ) : /* @__PURE__ */ jsx2("div", { style: { padding: "48px 0", fontSize: 13, color: "var(--theme-elevation-500)" }, children: state === "failed" ? "" : t.loading }) }),
+      state === "failed" && /* @__PURE__ */ jsxs2("div", { className: "wps-ep-note", "data-kind": "error", role: "alert", children: [
         t.failed,
         ": ",
         error
       ] }),
-      /* @__PURE__ */ jsx("div", { className: "wps-ep-note", "aria-live": "polite", children: data ? data.sample ? t.sample : t.order(`#${data.orderNumber ?? ""}`) : t.hint })
+      /* @__PURE__ */ jsx2("div", { className: "wps-ep-note", "aria-live": "polite", children: data ? data.sample ? t.sample : t.order(`#${data.orderNumber ?? ""}`) : t.hint }),
+      /* @__PURE__ */ jsxs2("div", { className: "wps-ep-send", children: [
+        /* @__PURE__ */ jsx2("label", { htmlFor: `${id}-to`, children: t.testLabel }),
+        /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsx2("input", { id: `${id}-to`, type: "email", value: to, placeholder: String(user?.email ?? "ime@domena.si"), onChange: (e) => setTo(e.target.value), autoComplete: "off" }),
+          /* @__PURE__ */ jsx2("button", { type: "button", onClick: sendTest, disabled: sending || !data, children: sending ? t.testSending : t.testButton })
+        ] }),
+        /* @__PURE__ */ jsx2("div", { className: "wps-ep-sendhint", children: t.testHint }),
+        sent && /* @__PURE__ */ jsx2("div", { className: "wps-ep-note", "data-kind": sent.ok ? "ok" : "error", role: "status", style: { border: 0, borderRadius: 4, marginTop: 8 }, children: sent.text })
+      ] })
     ] })
   ] });
 }
@@ -347,26 +707,26 @@ var NOTICE_TEXT = {
   }
 };
 function EmailTemplateNotice(props) {
-  const { i18n } = useTranslation();
+  const { i18n } = useTranslation2();
   const lang = String(i18n?.language ?? "sl").startsWith("sl") ? "sl" : "en";
   const t = NOTICE_TEXT[lang][props.kind === "sending" ? "sending" : "template"];
-  return /* @__PURE__ */ jsxs(
+  return /* @__PURE__ */ jsxs2(
     "div",
     {
       className: "wps-email-notice",
       role: "note",
       style: { display: "flex", gap: 12, alignItems: "flex-start", marginBottom: "var(--base)", padding: "14px 16px", borderRadius: 6, border: "1px solid var(--theme-warning-250, #f1d58a)", borderLeft: "4px solid var(--theme-warning-500, #d9a400)", background: "var(--theme-warning-100, #fff7e0)", color: "var(--theme-warning-850, #5a4100)", fontSize: 13.5, lineHeight: 1.5 },
       children: [
-        /* @__PURE__ */ jsxs("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 20 20", style: { flex: "none", marginTop: 1 }, children: [
-          /* @__PURE__ */ jsx("path", { d: "M10 2.5 18.5 17h-17L10 2.5Z", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinejoin: "round" }),
-          /* @__PURE__ */ jsx("path", { d: "M10 8v4.2", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }),
-          /* @__PURE__ */ jsx("circle", { cx: "10", cy: "14.6", r: "1", fill: "currentColor" })
+        /* @__PURE__ */ jsxs2("svg", { "aria-hidden": "true", width: "20", height: "20", viewBox: "0 0 20 20", style: { flex: "none", marginTop: 1 }, children: [
+          /* @__PURE__ */ jsx2("path", { d: "M10 2.5 18.5 17h-17L10 2.5Z", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinejoin: "round" }),
+          /* @__PURE__ */ jsx2("path", { d: "M10 8v4.2", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }),
+          /* @__PURE__ */ jsx2("circle", { cx: "10", cy: "14.6", r: "1", fill: "currentColor" })
         ] }),
-        /* @__PURE__ */ jsxs("div", { children: [
-          /* @__PURE__ */ jsx("strong", { style: { display: "block", fontSize: 14.5, marginBottom: 4 }, children: t.title }),
-          /* @__PURE__ */ jsx("div", { children: t.body }),
-          t.applies ? /* @__PURE__ */ jsx("div", { style: { marginTop: 6, fontWeight: 600 }, children: t.applies }) : null,
-          /* @__PURE__ */ jsx("div", { style: { marginTop: 6 }, children: t.end })
+        /* @__PURE__ */ jsxs2("div", { children: [
+          /* @__PURE__ */ jsx2("strong", { style: { display: "block", fontSize: 14.5, marginBottom: 4 }, children: t.title }),
+          /* @__PURE__ */ jsx2("div", { children: t.body }),
+          t.applies ? /* @__PURE__ */ jsx2("div", { style: { marginTop: 6, fontWeight: 600 }, children: t.applies }) : null,
+          /* @__PURE__ */ jsx2("div", { style: { marginTop: 6 }, children: t.end })
         ] })
       ]
     }
@@ -383,44 +743,261 @@ var SWITCH_CSS = `
 .wps-carriers input:checked + .wps-sw{background:var(--theme-success-500,#1f9d55)}
 .wps-carriers input:checked + .wps-sw::after{transform:translateX(16px)}
 .wps-carriers input:focus-visible + .wps-sw{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:2px}
-.wps-carriers small{display:block;font-weight:400;font-size:12px;color:var(--theme-elevation-500)}
+.wps-carriers small{display:block;font-weight:400;font-size:12px;line-height:1.35;color:var(--theme-elevation-500)}
+.wps-carriers small[data-state="ready"]{color:var(--theme-success-700,#166534)}
+.wps-carriers small[data-state="todo"]{color:var(--theme-warning-800,#8a5a00)}
+.wps-carriers label{align-items:flex-start}
+.wps-carriers .wps-sw{margin-top:2px}
 @media (prefers-reduced-motion:reduce){.wps-carriers .wps-sw,.wps-carriers .wps-sw::after{transition:none}}
 `;
 var TAB_BUTTONS = ".wps-carriers ~ .tabs-field > .tabs-field__tabs-wrap > .tabs-field__tabs > .tabs-field__tab-button";
-function CarrierSwitch({ id, name, checked, lang }) {
+function CarrierSwitch({ id, name, checked, lang, status }) {
   const { setValue } = useField({ path: `${id}.enabled` });
-  return /* @__PURE__ */ jsx("li", { children: /* @__PURE__ */ jsxs("label", { "data-on": checked, children: [
-    /* @__PURE__ */ jsx("input", { type: "checkbox", role: "switch", checked, onChange: (e) => setValue(e.target.checked) }),
-    /* @__PURE__ */ jsx("span", { className: "wps-sw", "aria-hidden": "true" }),
-    /* @__PURE__ */ jsxs("span", { children: [
+  return /* @__PURE__ */ jsx2("li", { children: /* @__PURE__ */ jsxs2("label", { "data-on": checked, children: [
+    /* @__PURE__ */ jsx2("input", { type: "checkbox", role: "switch", checked, onChange: (e) => setValue(e.target.checked) }),
+    /* @__PURE__ */ jsx2("span", { className: "wps-sw", "aria-hidden": "true" }),
+    /* @__PURE__ */ jsxs2("span", { children: [
       name,
-      /* @__PURE__ */ jsx("small", { children: checked ? lang === "sl" ? "Vklopljen" : "On" : lang === "sl" ? "Izklopljen" : "Off" })
+      /* @__PURE__ */ jsx2("small", { "data-state": !checked ? "off" : !status ? "on" : status.problem || !status.configured ? "todo" : "ready", children: switchText(checked, status, lang) })
     ] })
   ] }) });
 }
+function switchText(checked, status, lang) {
+  const sl = lang === "sl";
+  if (!checked) return sl ? "Izklopljen" : "Off";
+  if (!status) return sl ? "Vklopljen" : "On";
+  if (status.problem) return sl ? "Geslo je treba vpisati znova" : "The password must be entered again";
+  if (!status.configured) {
+    const names = status.missing.map((m) => m.label[lang]).join(", ");
+    return (sl ? "Manjkajo podatki" : "Details missing") + (names ? `: ${names}` : "");
+  }
+  return (sl ? "Pripravljen" : "Ready") + (status.test ? sl ? " \xB7 testno okolje" : " \xB7 test server" : "");
+}
 function CarrierSwitches(props) {
-  const { i18n } = useTranslation();
+  const { i18n } = useTranslation2();
   const lang = String(i18n?.language ?? "sl").startsWith("sl") ? "sl" : "en";
   const id = useId();
-  const root = useRef(null);
+  const root = useRef2(null);
   const carriers = props.carriers ?? [];
+  const status = useCarrierStatus(useApi());
   const state = useFormFields(([fields]) => carriers.map((c) => (fields?.[`${c.id}.enabled`]?.value ?? c.on) !== false ? "1" : "0").join(""));
   const off = carriers.filter((c, i) => state[i] === "0" && c.tab);
-  useEffect(() => {
+  useEffect2(() => {
     const buttons = root.current?.parentElement?.querySelectorAll(TAB_BUTTONS);
     if (!buttons?.length) return;
     if (off.some((c) => buttons[c.tab - 1]?.classList.contains("tabs-field__tab-button--active"))) buttons[0].click();
   }, [state]);
-  return /* @__PURE__ */ jsxs("div", { className: "wps-carriers", role: "group", "aria-labelledby": `${id}-t`, ref: root, children: [
-    /* @__PURE__ */ jsx("style", { children: SWITCH_CSS + off.map((c) => `${TAB_BUTTONS}:nth-child(${c.tab}){display:none}`).join("") }),
-    /* @__PURE__ */ jsx("div", { className: "field-label", id: `${id}-t`, children: lang === "sl" ? "Prevozniki" : "Carriers" }),
-    /* @__PURE__ */ jsx("ul", { children: carriers.map((c, i) => /* @__PURE__ */ jsx(CarrierSwitch, { id: c.id, name: c.name, checked: state[i] === "1", lang }, c.id)) }),
-    /* @__PURE__ */ jsx("div", { className: "field-description", style: { marginTop: 8 }, children: lang === "sl" ? "Vklopljen prevoznik ima spodaj svoj zavihek, kjer vpi\u0161ete njegove podatke. Na naro\u010Dilih je na voljo, ko so podatki vpisani. Sprememba velja po shranjevanju." : "A carrier that is on has its own tab below for its details. It is offered on orders once those are entered. The change applies after saving." })
+  return /* @__PURE__ */ jsxs2("div", { className: "wps-carriers", role: "group", "aria-labelledby": `${id}-t`, ref: root, children: [
+    /* @__PURE__ */ jsx2("style", { children: SWITCH_CSS + off.map((c) => `${TAB_BUTTONS}:nth-child(${c.tab}){display:none}`).join("") }),
+    /* @__PURE__ */ jsx2("div", { className: "field-label", id: `${id}-t`, children: lang === "sl" ? "Prevozniki" : "Carriers" }),
+    /* @__PURE__ */ jsx2("ul", { children: carriers.map((c, i) => /* @__PURE__ */ jsx2(CarrierSwitch, { id: c.id, name: c.name, checked: state[i] === "1", lang, status: status?.find((x) => x.id === c.id) }, c.id)) }),
+    /* @__PURE__ */ jsx2("div", { className: "field-description", style: { marginTop: 8 }, children: lang === "sl" ? "Vklopljen prevoznik ima spodaj svoj zavihek, kjer vpi\u0161ete njegove podatke. Na naro\u010Dilih je na voljo, ko so podatki vpisani. Sprememba velja po shranjevanju." : "A carrier that is on has its own tab below for its details. It is offered on orders once those are entered. The change applies after saving." })
+  ] });
+}
+var TOOLS_CSS = `
+.wps-tools{margin-bottom:var(--base);padding:12px 14px;border:1px solid var(--theme-elevation-150);border-radius:6px;background:var(--theme-elevation-50)}
+.wps-tools-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.wps-tools-state{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13.5px;font-weight:600;color:var(--theme-elevation-800)}
+.wps-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent}
+.wps-pill[data-kind="ready"]{background:var(--theme-success-100,#e7f6ec);color:var(--theme-success-800,#14532d);border-color:var(--theme-success-250,#b7e2c4)}
+.wps-pill[data-kind="todo"],.wps-pill[data-kind="test"]{background:var(--theme-warning-100,#fff7e0);color:var(--theme-warning-800,#6b4e00);border-color:var(--theme-warning-250,#f1d58a)}
+.wps-pill[data-kind="off"]{background:var(--theme-elevation-100);color:var(--theme-elevation-600);border-color:var(--theme-elevation-200)}
+.wps-tools button{height:34px;padding:0 14px;font:inherit;font-size:13px;font-weight:600;color:var(--theme-elevation-800);background:var(--theme-elevation-0);border:1px solid var(--theme-elevation-250);border-radius:4px;cursor:pointer}
+.wps-tools button:disabled{opacity:.55;cursor:default}
+.wps-tools button:focus-visible{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:1px}
+.wps-tools-msg{margin-top:10px;padding:8px 10px;border-radius:4px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.wps-tools-msg[data-kind="ok"]{background:var(--theme-success-100,#e7f6ec);color:var(--theme-success-800,#14532d)}
+.wps-tools-msg[data-kind="error"]{background:var(--theme-error-100,#fdecec);color:var(--theme-error-750,#8a1f1f)}
+.wps-tools-msg[data-kind="warn"]{background:var(--theme-warning-100,#fff7e0);color:var(--theme-warning-800,#6b4e00)}
+.wps-tools-legend{margin-top:10px;font-size:12px;line-height:1.45;color:var(--theme-elevation-500)}
+`;
+var TOOLS_TEXT = {
+  sl: {
+    ready: "Pripravljen",
+    todo: "Manjkajo podatki",
+    off: "Izklopljen",
+    unknown: "Stanje se nalaga \u2026",
+    test: "Testno okolje",
+    testNote: "Prevoznik je nastavljen na testno okolje: po\u0161iljke in nalepke niso prave. Pred pravo odpremo preklopite na produkcijo.",
+    check: "Preveri povezavo",
+    checking: "Preverjam \u2026",
+    ok: "Povezava deluje.",
+    failed: "Povezava ni uspela",
+    legend: "Polja z * so obvezna, da prevoznik deluje (vrednost lahko pride tudi iz okolja \u2013 to pi\u0161e sivo v praznem polju). Stanje zgoraj velja za shranjene nastavitve; \xBBPreveri povezavo\xAB preizkusi tudi \u0161e neshranjene vnose.",
+    hint: { env: "Iz okolja (.env)", envSecret: "Nastavljeno v okolju (.env)", default: "Privzeto", code: "Iz kode", codeSecret: "Nastavljeno v kodi" }
+  },
+  en: {
+    ready: "Ready",
+    todo: "Details missing",
+    off: "Off",
+    unknown: "Loading status\u2026",
+    test: "Test server",
+    testNote: "This carrier is set to its test server: shipments and labels are not real. Switch to production before shipping for real.",
+    check: "Check the connection",
+    checking: "Checking\u2026",
+    ok: "The connection works.",
+    failed: "The connection failed",
+    legend: 'Fields with * are needed for the carrier to work (the value may also come from the environment; an empty field says so in grey). The status above is for the saved settings; "Check the connection" also tries entries that are not saved yet.',
+    hint: { env: "From the environment (.env)", envSecret: "Set in the environment (.env)", default: "Default", code: "From code", codeSecret: "Set in code" }
+  }
+};
+function CarrierTools(props) {
+  const carrier = props.carrier ?? "";
+  const lang = useLang();
+  const t = TOOLS_TEXT[lang];
+  const api = useApi();
+  const status = useCarrierStatus(api)?.find((x) => x.id === carrier);
+  const names = props.fields ?? [];
+  const [busy, setBusy] = useState2(false);
+  const [result, setResult] = useState2(null);
+  const snapshot = useFormFields(([fields]) => JSON.stringify(Object.fromEntries(names.map((n) => [n, fields?.[`${carrier}.${n}`]?.value ?? null]))));
+  const on = useFormFields(([fields]) => fields?.[`${carrier}.enabled`]?.value);
+  const hintsKey = JSON.stringify(status?.hints ?? {});
+  useEffect2(() => {
+    const h = TOOLS_TEXT[lang].hint;
+    setHints(
+      `${carrier}.`,
+      Object.fromEntries(
+        Object.entries(status?.hints ?? {}).map(([field, x]) => [field, x.source === "default" ? `${h.default}: ${x.value ?? ""}` : x.value ? `${h[x.source]}: ${x.value}` : x.source === "env" ? h.envSecret : h.codeSecret])
+      )
+    );
+  }, [hintsKey, carrier, lang]);
+  const check = () => {
+    setBusy(true);
+    setResult(null);
+    fetch(`${api}/shipping/carrier-check`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ carrier, values: JSON.parse(snapshot) }) }).then(async (r) => {
+      const d = await r.json().catch(() => ({}));
+      setResult(d?.ok ? { ok: true, text: String(d.message ?? ""), test: Boolean(d.test) } : { ok: false, text: String(d?.message || d?.error || r.status) });
+    }).catch((e) => setResult({ ok: false, text: String(e?.message ?? e) })).finally(() => setBusy(false));
+  };
+  const kind = on === false || on == null && status && !status.enabled ? "off" : !status ? "off" : status.problem || !status.configured ? "todo" : "ready";
+  const missing = status?.missing.map((m) => m.label[lang]).join(", ");
+  return /* @__PURE__ */ jsxs2("div", { className: "wps-tools", children: [
+    /* @__PURE__ */ jsx2("style", { children: TOOLS_CSS }),
+    /* @__PURE__ */ jsxs2("div", { className: "wps-tools-row", children: [
+      /* @__PURE__ */ jsxs2("div", { className: "wps-tools-state", "aria-live": "polite", children: [
+        /* @__PURE__ */ jsx2("span", { children: props.carrierName ?? carrier }),
+        /* @__PURE__ */ jsx2("span", { className: "wps-pill", "data-kind": kind, children: !status ? t.unknown : kind === "off" ? t.off : kind === "ready" ? t.ready : t.todo + (missing ? `: ${missing}` : "") }),
+        status?.test ? /* @__PURE__ */ jsx2("span", { className: "wps-pill", "data-kind": "test", children: t.test }) : null
+      ] }),
+      /* @__PURE__ */ jsx2("button", { type: "button", onClick: check, disabled: busy, children: busy ? t.checking : t.check })
+    ] }),
+    status?.problem ? /* @__PURE__ */ jsx2("div", { className: "wps-tools-msg", "data-kind": "error", role: "alert", children: status.problem }) : null,
+    status?.test ? /* @__PURE__ */ jsx2("div", { className: "wps-tools-msg", "data-kind": "warn", children: t.testNote }) : null,
+    result ? /* @__PURE__ */ jsxs2("div", { className: "wps-tools-msg", "data-kind": result.ok ? "ok" : "error", role: "status", children: [
+      /* @__PURE__ */ jsx2("strong", { children: result.ok ? t.ok : `${t.failed}:` }),
+      " ",
+      result.text
+    ] }) : null,
+    /* @__PURE__ */ jsx2("div", { className: "wps-tools-legend", children: t.legend })
+  ] });
+}
+var hex6 = (v) => {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(v ?? "").trim());
+  if (!m) return null;
+  return m[1].length === 3 ? `#${m[1].split("").map((c) => c + c).join("")}`.toLowerCase() : `#${m[1]}`.toLowerCase();
+};
+function ColorField(props) {
+  const { field } = props;
+  const path = props.path ?? field?.name;
+  const { value, setValue, showError } = useField({ path });
+  const hint = useHint(path);
+  const lang = useLang();
+  const shown = hex6(value) ?? hex6(hint.split(": ").pop()) ?? "#ffffff";
+  const readOnly = Boolean(props.readOnly || field?.admin?.readOnly);
+  return /* @__PURE__ */ jsx2(
+    TextInput,
+    {
+      path,
+      label: field?.label,
+      description: field?.admin?.description,
+      required: field?.required,
+      readOnly,
+      showError,
+      value: value ?? "",
+      placeholder: hint || "#rrggbb",
+      className: "wps-color",
+      style: field?.admin?.width ? { "--field-width": field.admin.width } : void 0,
+      onChange: (e) => setValue(e?.target?.value ?? ""),
+      AfterInput: /* @__PURE__ */ jsxs2(React2.Fragment, { children: [
+        /* @__PURE__ */ jsx2("style", { children: `.wps-color input[type="text"],.wps-color input:not([type]){padding-right:46px}.wps-color .wps-swatch{position:absolute;right:6px;top:6px;width:32px;height:28px;padding:0;border:1px solid var(--theme-elevation-250);border-radius:4px;background:none;cursor:pointer}.wps-color .wps-swatch::-webkit-color-swatch-wrapper{padding:2px}.wps-color .wps-swatch::-webkit-color-swatch{border:0;border-radius:2px}.wps-color .wps-swatch:focus-visible{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:1px}` }),
+        /* @__PURE__ */ jsx2("input", { className: "wps-swatch", type: "color", value: shown, disabled: readOnly, "aria-label": lang === "sl" ? "Izberi barvo" : "Pick a colour", onChange: (e) => setValue(e.target.value) })
+      ] })
+    }
+  );
+}
+var LABEL_CSS = `
+.wps-labels{margin-bottom:var(--base)}
+.wps-labels ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.wps-labels li{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--theme-elevation-150);border-radius:6px;background:var(--theme-elevation-0);font-size:12.5px;line-height:1.4;color:var(--theme-elevation-600)}
+.wps-labels li[data-on="true"]{border-color:var(--theme-success-500,#1f9d55);box-shadow:0 0 0 1px var(--theme-success-500,#1f9d55) inset}
+.wps-labels li strong{display:block;font-size:13.5px;color:var(--theme-elevation-800)}
+.wps-labels svg{flex:none}
+.wps-labels-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.wps-labels a{display:inline-flex;align-items:center;height:34px;padding:0 14px;font-size:13px;font-weight:600;text-decoration:none;color:var(--theme-elevation-800);background:var(--theme-elevation-0);border:1px solid var(--theme-elevation-250);border-radius:4px}
+.wps-labels a:focus-visible{outline:2px solid var(--theme-success-500,#2f7ed8);outline-offset:1px}
+.wps-labels-row span{font-size:12px;color:var(--theme-elevation-500)}
+`;
+var LABEL_TEXT = {
+  sl: {
+    a5: ["A5 \u2014 pol lista A4", "Ena nalepka na samolepilnem listu A5 ali na polovici A4. Za navaden pisarni\u0161ki tiskalnik."],
+    a6: ["A6 \u2014 105 \xD7 148 mm", "Velikost prevoznikove nalepke. Za termalni tiskalnik nalepk (10 \xD7 15 cm)."],
+    a4: ["A4 \u2014 4 nalepke na list", "Do \u0161tiri nalepke na enem listu A4 s samolepilnimi nalepkami. Var\u010Dno pri ve\u010D paketih."],
+    test: "Natisni testno nalepko",
+    testHint: "Vzorec v izbranem formatu in z vpisanim robom \u2013 brez po\u0161iljke. Preverite, ali se okvir natisne cel in na pravem mestu.",
+    saved: "Vsaka nalepka se ob prvem tisku shrani, zato ponovni tisk ni odvisen od prevoznika."
+  },
+  en: {
+    a5: ["A5 \u2014 half an A4 sheet", "One label on an A5 sticker sheet or half of an A4. For an ordinary office printer."],
+    a6: ["A6 \u2014 105 \xD7 148 mm", "The carrier\u2019s own label size. For a thermal label printer (10 \xD7 15 cm)."],
+    a4: ["A4 \u2014 4 labels per sheet", "Up to four labels on one A4 sticker sheet. Economical with several parcels."],
+    test: "Print a test label",
+    testHint: "A sample in the chosen format and with the entered margin, without a shipment. Check that the frame prints whole and in the right place.",
+    saved: "Every label is stored when first printed, so a reprint does not depend on the carrier."
+  }
+};
+var LabelPicture = ({ format }) => {
+  const paper = { fill: "var(--theme-elevation-0)", stroke: "var(--theme-elevation-400)", strokeWidth: 1 };
+  const label = { fill: "var(--theme-elevation-150)", stroke: "var(--theme-elevation-500)", strokeWidth: 1 };
+  if (format === "a6")
+    return /* @__PURE__ */ jsx2("svg", { width: "44", height: "56", viewBox: "0 0 44 56", "aria-hidden": "true", children: /* @__PURE__ */ jsx2("rect", { x: "8", y: "6", width: "28", height: "40", rx: "1.5", ...label }) });
+  if (format === "a5")
+    return /* @__PURE__ */ jsxs2("svg", { width: "64", height: "56", viewBox: "0 0 64 56", "aria-hidden": "true", children: [
+      /* @__PURE__ */ jsx2("rect", { x: "4", y: "8", width: "56", height: "40", rx: "1.5", ...paper }),
+      /* @__PURE__ */ jsx2("rect", { x: "18", y: "11", width: "28", height: "34", rx: "1", ...label })
+    ] });
+  return /* @__PURE__ */ jsxs2("svg", { width: "44", height: "56", viewBox: "0 0 44 56", "aria-hidden": "true", children: [
+    /* @__PURE__ */ jsx2("rect", { x: "4", y: "2", width: "36", height: "52", rx: "1.5", ...paper }),
+    [0, 1, 2, 3].map((i) => /* @__PURE__ */ jsx2("rect", { x: i % 2 ? 23 : 7, y: i < 2 ? 5 : 29, width: "14", height: "22", rx: "1", ...label }, i))
+  ] });
+};
+function LabelHelp(props) {
+  const lang = useLang();
+  const t = LABEL_TEXT[lang];
+  const api = useApi();
+  const group = props.group ?? "general";
+  const format = useFormFields(([fields]) => String(fields?.[`${group}.labelFormat`]?.value || "a5"));
+  const margin = useFormFields(([fields]) => fields?.[`${group}.labelMarginMm`]?.value);
+  const url = `${api}/${props.collection ?? "orders"}/shipping/test-label?format=${encodeURIComponent(format)}${margin === null || margin === void 0 || margin === "" ? "" : `&margin=${encodeURIComponent(String(margin))}`}`;
+  return /* @__PURE__ */ jsxs2("div", { className: "wps-labels", children: [
+    /* @__PURE__ */ jsx2("style", { children: LABEL_CSS }),
+    /* @__PURE__ */ jsx2("ul", { children: ["a5", "a6", "a4"].map((f) => /* @__PURE__ */ jsxs2("li", { "data-on": format === f, children: [
+      /* @__PURE__ */ jsx2(LabelPicture, { format: f }),
+      /* @__PURE__ */ jsxs2("span", { children: [
+        /* @__PURE__ */ jsx2("strong", { children: t[f][0] }),
+        t[f][1]
+      ] })
+    ] }, f)) }),
+    /* @__PURE__ */ jsxs2("div", { className: "wps-labels-row", children: [
+      /* @__PURE__ */ jsx2("a", { href: url, target: "_blank", rel: "noreferrer", children: t.test }),
+      /* @__PURE__ */ jsx2("span", { children: t.testHint })
+    ] }),
+    /* @__PURE__ */ jsx2("div", { className: "field-description", style: { marginTop: 8 }, children: t.saved })
   ] });
 }
 
 // src/payload/client.tsx
-import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { Fragment, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 var T = {
   sl: {
     title: "Po\u0161iljka",
@@ -458,6 +1035,26 @@ var T = {
     cancelConfirm: (n) => `Prekli\u010Dem po\u0161iljko ${n} pri prevozniku? Nalepka postane neveljavna.`,
     cancelling: "Preklicujem \u2026",
     cancel: "Prekli\u010Di po\u0161iljko",
+    delivery: "Stanje dostave",
+    deliveryNone: "\u0161e ni preverjeno",
+    checked: "preverjeno",
+    refreshStatus: "Osve\u017Ei stanje",
+    refreshing: "Preverjam \u2026",
+    statusDone: "Stanje dostave je osve\u017Eeno.",
+    states: { created: "Oddano prevozniku", in_transit: "Na poti", out_for_delivery: "V dostavi", ready_for_pickup: "\u010Caka na prevzem", delivered: "Dostavljeno", returned: "Vrnjeno po\u0161iljatelju", problem: "Te\u017Eava pri dostavi", cancelled: "Preklicano", unknown: "Neznano" },
+    returnTitle: "Vra\u010Dilo",
+    returnLabel: "Ustvari nalepko za vra\u010Dilo",
+    returnPickup: "Naro\u010Di prevzem pri kupcu",
+    returnLabelConfirm: "Ustvarim nalepko za vra\u010Dilo pri prevozniku? Kupec jo nalepi na paket in ga odda na prevzemnem mestu.",
+    returnPickupConfirm: "Naro\u010Dim prevzem paketa pri kupcu? Kurir pride na kup\u010Dev naslov.",
+    returnCreating: "Ustvarjam \u2026",
+    returnDone: "Vra\u010Dilo je ustvarjeno.",
+    returnKinds: { label: "nalepka za kupca", pickup: "prevzem pri kupcu" },
+    returnPrint: "Nalepka za vra\u010Dilo (PDF)",
+    returnSend: "Po\u0161lji nalepko kupcu",
+    returnSent: "Nalepka za vra\u010Dilo je poslana kupcu.",
+    returnSentOn: "\u2713 Nalepka poslana kupcu",
+    returnNoNumber: "\u0161tevilko dodeli prevoznik ob prevzemu",
     processing: "Prevoznik podatke \u0161e obdeluje",
     checking: "Preverjam \u2026",
     check: "Preveri status",
@@ -541,6 +1138,26 @@ var T = {
     cancelConfirm: (n) => `Cancel shipment ${n} at the carrier? The label becomes void.`,
     cancelling: "Cancelling \u2026",
     cancel: "Cancel shipment",
+    delivery: "Delivery status",
+    deliveryNone: "not checked yet",
+    checked: "checked",
+    refreshStatus: "Refresh status",
+    refreshing: "Checking \u2026",
+    statusDone: "The delivery status is refreshed.",
+    states: { created: "Handed to the carrier", in_transit: "In transit", out_for_delivery: "Out for delivery", ready_for_pickup: "Waiting for collection", delivered: "Delivered", returned: "Returned to sender", problem: "Delivery problem", cancelled: "Cancelled", unknown: "Unknown" },
+    returnTitle: "Return",
+    returnLabel: "Create a return label",
+    returnPickup: "Order a collection from the customer",
+    returnLabelConfirm: "Create a return label at the carrier? The customer sticks it on the parcel and hands it in at a drop-off point.",
+    returnPickupConfirm: "Order a collection at the customer\u2019s address? A courier will call there.",
+    returnCreating: "Creating \u2026",
+    returnDone: "The return is created.",
+    returnKinds: { label: "label for the customer", pickup: "collection from the customer" },
+    returnPrint: "Return label (PDF)",
+    returnSend: "E-mail the label to the customer",
+    returnSent: "The return label was e-mailed to the customer.",
+    returnSentOn: "\u2713 Label e-mailed to the customer",
+    returnNoNumber: "the carrier assigns the number at collection",
     processing: "The carrier is still processing the data",
     checking: "Checking \u2026",
     check: "Check status",
@@ -632,11 +1249,11 @@ var RULES = [
   [".wps-pickup", "border:1px solid var(--wps-border);border-radius:var(--wps-radius);padding:10px 12px;display:flex;flex-direction:column;gap:10px"],
   [".wps-linkbtn", "background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;font-size:13px;cursor:pointer"]
 ];
-var CSS = RULES.map(([selector, rules]) => `${selector}{${rules}}`).join("\n");
+var CSS2 = RULES.map(([selector, rules]) => `${selector}{${rules}}`).join("\n");
 function ShippingPanel({ className, styles } = {}) {
   const { id, collectionSlug } = useDocumentInfo();
-  const { config } = useConfig2();
-  const { i18n } = useTranslation2();
+  const { config } = useConfig3();
+  const { i18n } = useTranslation3();
   const lang = String(i18n?.language ?? "sl").toLowerCase().startsWith("sl") ? "sl" : "en";
   const t = T[lang];
   const nf = lang === "sl" ? "sl-SI" : "en-GB";
@@ -644,16 +1261,16 @@ function ShippingPanel({ className, styles } = {}) {
   const when = (d) => d ? new Date(d).toLocaleString(nf, { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "\u2014";
   const base = `${config?.serverURL ?? ""}${config?.routes?.api ?? "/api"}/${collectionSlug}`;
   const api = `${base}/${id}/shipping`;
-  const [data, setData] = useState2(null);
-  const [loadError, setLoadError] = useState2("");
-  const [busy, setBusy] = useState2("");
-  const [msg, setMsg] = useState2(null);
-  const [form, setForm] = useState2(null);
-  const [codOn, setCodOn] = useState2(false);
-  const [valueOn, setValueOn] = useState2(false);
-  const [addrOpen, setAddrOpen] = useState2(false);
-  const [printing, setPrinting] = useState2(false);
-  const [pickup, setPickup] = useState2(null);
+  const [data, setData] = useState3(null);
+  const [loadError, setLoadError] = useState3("");
+  const [busy, setBusy] = useState3("");
+  const [msg, setMsg] = useState3(null);
+  const [form, setForm] = useState3(null);
+  const [codOn, setCodOn] = useState3(false);
+  const [valueOn, setValueOn] = useState3(false);
+  const [addrOpen, setAddrOpen] = useState3(false);
+  const [printing, setPrinting] = useState3(false);
+  const [pickup, setPickup] = useState3(null);
   const load = useCallback(async () => {
     if (!id || !collectionSlug) return;
     try {
@@ -672,7 +1289,7 @@ function ShippingPanel({ className, styles } = {}) {
       setLoadError(e.message);
     }
   }, [api, id, collectionSlug]);
-  useEffect2(() => {
+  useEffect3(() => {
     void load();
   }, [load]);
   const act = async (key, url, init = {}, okText) => {
@@ -762,20 +1379,20 @@ function ShippingPanel({ className, styles } = {}) {
   const current = useMemo(() => carriers.find((c) => c.id === form?.carrier) ?? carriers[0], [carriers, form?.carrier]);
   const chosen = useMemo(() => (current?.services ?? []).find((s) => s.id === form?.service), [current, form?.service]);
   if (!id) return null;
-  const shell = (children) => /* @__PURE__ */ jsxs2("section", { className: className ? `wps ${className}` : "wps", children: [
-    styles !== false && /* @__PURE__ */ jsx2("style", { children: CSS }),
+  const shell = (children) => /* @__PURE__ */ jsxs3("section", { className: className ? `wps ${className}` : "wps", children: [
+    styles !== false && /* @__PURE__ */ jsx3("style", { children: CSS2 }),
     children
   ] });
   if (loadError) {
     return shell(
-      /* @__PURE__ */ jsxs2("div", { className: "wps-msg wps-msg-err", children: [
+      /* @__PURE__ */ jsxs3("div", { className: "wps-msg wps-msg-err", children: [
         t.loadFailed,
         " ",
         loadError
       ] })
     );
   }
-  if (!data) return shell(/* @__PURE__ */ jsx2("p", { className: "wps-mut", children: t.loading }));
+  if (!data) return shell(/* @__PURE__ */ jsx3("p", { className: "wps-mut", children: t.loading }));
   const state = data.state ?? {};
   const p = state.shipping ?? {};
   const hasParcel = Boolean(state.trackingNumber) && p.status === "ok";
@@ -785,15 +1402,15 @@ function ShippingPanel({ className, styles } = {}) {
   const recipient = data.defaults?.addressee?.email ?? "";
   const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const shownCarrier = hasParcel || p.status === "processing" ? shippedWith : current;
-  const headBar = /* @__PURE__ */ jsxs2("div", { className: "wps-head", children: [
-    /* @__PURE__ */ jsxs2("h4", { children: [
+  const headBar = /* @__PURE__ */ jsxs3("div", { className: "wps-head", children: [
+    /* @__PURE__ */ jsxs3("h4", { children: [
       t.title,
       (hasParcel || p.status === "processing") && shippedName ? ` \xB7 ${shippedName}` : carriers.length === 1 ? ` \xB7 ${carriers[0].name}` : ""
     ] }),
-    shownCarrier?.test && /* @__PURE__ */ jsx2("span", { className: "wps-badge", children: t.testServer }),
-    /* @__PURE__ */ jsxs2("span", { className: "wps-head-links", children: [
-      data.canPreviewEmail && /* @__PURE__ */ jsx2("a", { className: "wps-link", href: `${api}/email-preview`, target: "_blank", rel: "noreferrer", children: t.emailPreview }),
-      carriers.filter((c) => c.capabilities?.pickup).map((c) => /* @__PURE__ */ jsxs2(
+    shownCarrier?.test && /* @__PURE__ */ jsx3("span", { className: "wps-badge", children: t.testServer }),
+    /* @__PURE__ */ jsxs3("span", { className: "wps-head-links", children: [
+      data.canPreviewEmail && /* @__PURE__ */ jsx3("a", { className: "wps-link", href: `${api}/email-preview`, target: "_blank", rel: "noreferrer", children: t.emailPreview }),
+      carriers.filter((c) => c.capabilities?.pickup).map((c) => /* @__PURE__ */ jsxs3(
         "button",
         {
           type: "button",
@@ -806,56 +1423,56 @@ function ShippingPanel({ className, styles } = {}) {
         },
         `p-${c.id}`
       )),
-      carriers.filter((c) => c.capabilities?.manifest).map((c) => /* @__PURE__ */ jsxs2("a", { className: "wps-link", href: `${base}/shipping/manifest?carrier=${c.id}&date=${today}`, target: "_blank", rel: "noreferrer", children: [
+      carriers.filter((c) => c.capabilities?.manifest).map((c) => /* @__PURE__ */ jsxs3("a", { className: "wps-link", href: `${base}/shipping/manifest?carrier=${c.id}&date=${today}`, target: "_blank", rel: "noreferrer", children: [
         t.manifestToday,
         carriers.length > 1 ? ` \xB7 ${c.name}` : "",
         " \u2197"
       ] }, `m-${c.id}`))
     ] })
   ] });
-  const head = /* @__PURE__ */ jsxs2(Fragment, { children: [
+  const head = /* @__PURE__ */ jsxs3(Fragment, { children: [
     headBar,
-    (data.problems ?? []).map((m) => /* @__PURE__ */ jsx2("p", { className: "wps-msg wps-warn", children: m }, m))
+    (data.problems ?? []).map((m) => /* @__PURE__ */ jsx3("p", { className: "wps-msg wps-warn", children: m }, m))
   ] });
-  const note = msg && /* @__PURE__ */ jsx2("div", { className: `wps-msg wps-msg-${msg.tone}`, children: msg.text });
-  const pickupForm = pickup && /* @__PURE__ */ jsxs2("div", { className: "wps-pickup", children: [
-    /* @__PURE__ */ jsxs2("strong", { children: [
+  const note = msg && /* @__PURE__ */ jsx3("div", { className: `wps-msg wps-msg-${msg.tone}`, children: msg.text });
+  const pickupForm = pickup && /* @__PURE__ */ jsxs3("div", { className: "wps-pickup", children: [
+    /* @__PURE__ */ jsxs3("strong", { children: [
       t.pickupTitle,
       " \xB7 ",
       pickup.name
     ] }),
-    /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-      /* @__PURE__ */ jsxs2("label", { children: [
+    /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+      /* @__PURE__ */ jsxs3("label", { children: [
         t.pickupDate,
-        /* @__PURE__ */ jsx2("input", { type: "date", value: pickup.date, onChange: (e) => setPickup({ ...pickup, date: e.target.value }) })
+        /* @__PURE__ */ jsx3("input", { type: "date", value: pickup.date, onChange: (e) => setPickup({ ...pickup, date: e.target.value }) })
       ] }),
-      /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+      /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
         t.pickupFrom,
-        /* @__PURE__ */ jsx2("input", { type: "time", value: pickup.from, onChange: (e) => setPickup({ ...pickup, from: e.target.value }) })
+        /* @__PURE__ */ jsx3("input", { type: "time", value: pickup.from, onChange: (e) => setPickup({ ...pickup, from: e.target.value }) })
       ] }),
-      /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+      /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
         t.pickupTo,
-        /* @__PURE__ */ jsx2("input", { type: "time", value: pickup.to, onChange: (e) => setPickup({ ...pickup, to: e.target.value }) })
+        /* @__PURE__ */ jsx3("input", { type: "time", value: pickup.to, onChange: (e) => setPickup({ ...pickup, to: e.target.value }) })
       ] }),
-      /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+      /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
         t.pickupParcels,
-        /* @__PURE__ */ jsx2("input", { type: "number", min: 1, value: pickup.parcels, onChange: (e) => setPickup({ ...pickup, parcels: Number(e.target.value) }) })
+        /* @__PURE__ */ jsx3("input", { type: "number", min: 1, value: pickup.parcels, onChange: (e) => setPickup({ ...pickup, parcels: Number(e.target.value) }) })
       ] }),
-      /* @__PURE__ */ jsxs2("label", { children: [
+      /* @__PURE__ */ jsxs3("label", { children: [
         t.pickupNote,
-        /* @__PURE__ */ jsx2("input", { value: pickup.note, onChange: (e) => setPickup({ ...pickup, note: e.target.value }) })
+        /* @__PURE__ */ jsx3("input", { value: pickup.note, onChange: (e) => setPickup({ ...pickup, note: e.target.value }) })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs2("div", { className: "wps-actions", children: [
-      /* @__PURE__ */ jsx2("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: sendPickup, children: busy === "pickup" ? t.pickupSending : t.pickupSend }),
-      /* @__PURE__ */ jsx2("button", { type: "button", className: "wps-btn", onClick: () => setPickup(null), children: t.close })
+    /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
+      /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: sendPickup, children: busy === "pickup" ? t.pickupSending : t.pickupSend }),
+      /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn", onClick: () => setPickup(null), children: t.close })
     ] })
   ] });
   if (!data.configured) {
     return shell(
-      /* @__PURE__ */ jsxs2(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment, { children: [
         head,
-        /* @__PURE__ */ jsxs2("p", { className: "wps-mut", children: [
+        /* @__PURE__ */ jsxs3("p", { className: "wps-mut", children: [
           t.notConfigured,
           " ",
           data.hasSettings ? t.notConfiguredSettings : t.notConfiguredEnv
@@ -866,15 +1483,15 @@ function ShippingPanel({ className, styles } = {}) {
   if (hasParcel) {
     const service = (shippedWith?.services ?? []).find((s) => s.id === String(p.service));
     return shell(
-      /* @__PURE__ */ jsxs2(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment, { children: [
         head,
         note,
         pickupForm,
-        /* @__PURE__ */ jsxs2("div", { className: "wps-parcel", children: [
-          /* @__PURE__ */ jsxs2("div", { className: "wps-tn", children: [
-            /* @__PURE__ */ jsx2("span", { children: t.trackingNumber }),
-            /* @__PURE__ */ jsx2("strong", { children: state.trackingNumber }),
-            /* @__PURE__ */ jsxs2("small", { children: [
+        /* @__PURE__ */ jsxs3("div", { className: "wps-parcel", children: [
+          /* @__PURE__ */ jsxs3("div", { className: "wps-tn", children: [
+            /* @__PURE__ */ jsx3("span", { children: t.trackingNumber }),
+            /* @__PURE__ */ jsx3("strong", { children: state.trackingNumber }),
+            /* @__PURE__ */ jsxs3("small", { children: [
               service?.label ?? p.service,
               " \xB7 ",
               p.weightGrams,
@@ -888,22 +1505,22 @@ function ShippingPanel({ className, styles } = {}) {
               when(p.submittedAt)
             ] })
           ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "wps-actions", children: [
-            /* @__PURE__ */ jsx2("button", { type: "button", className: "wps-btn wps-primary", disabled: printing, onClick: () => printPdf(`${api}/label?format=${fmt}`), children: printing ? t.preparing : `${t.print} (${fmt.toUpperCase()})` }),
-            /* @__PURE__ */ jsx2("a", { className: "wps-btn", href: `${api}/label?format=a5`, target: "_blank", rel: "noreferrer", children: "PDF A5" }),
-            /* @__PURE__ */ jsx2("a", { className: "wps-btn", href: `${api}/label?format=a6`, target: "_blank", rel: "noreferrer", children: "A6" }),
-            /* @__PURE__ */ jsx2("a", { className: "wps-btn", href: `${api}/label?format=a4`, target: "_blank", rel: "noreferrer", children: t.sheet }),
-            state.trackingUrl && /* @__PURE__ */ jsx2("a", { className: "wps-btn", href: state.trackingUrl, target: "_blank", rel: "noreferrer", children: t.track })
+          /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
+            /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: printing, onClick: () => printPdf(`${api}/label?format=${fmt}`), children: printing ? t.preparing : `${t.print} (${fmt.toUpperCase()})` }),
+            /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a5`, target: "_blank", rel: "noreferrer", children: "PDF A5" }),
+            /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a6`, target: "_blank", rel: "noreferrer", children: "A6" }),
+            /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a4`, target: "_blank", rel: "noreferrer", children: t.sheet }),
+            state.trackingUrl && /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: state.trackingUrl, target: "_blank", rel: "noreferrer", children: t.track })
           ] }),
-          data.canSendTracking && /* @__PURE__ */ jsxs2("div", { className: "wps-mail", children: [
-            state.trackingEmailSentAt ? /* @__PURE__ */ jsxs2("p", { children: [
+          data.canSendTracking && /* @__PURE__ */ jsxs3("div", { className: "wps-mail", children: [
+            state.trackingEmailSentAt ? /* @__PURE__ */ jsxs3("p", { children: [
               t.sentOn,
               " ",
               when(state.trackingEmailSentAt),
               recipient ? ` ${t.to} ${recipient}` : "",
               "."
-            ] }) : /* @__PURE__ */ jsx2("p", { className: "wps-mut", children: t.notSent }),
-            /* @__PURE__ */ jsx2(
+            ] }) : /* @__PURE__ */ jsx3("p", { className: "wps-mut", children: t.notSent }),
+            /* @__PURE__ */ jsx3(
               "button",
               {
                 type: "button",
@@ -913,9 +1530,61 @@ function ShippingPanel({ className, styles } = {}) {
                 children: busy === "mail" ? t.sending : state.trackingEmailSentAt ? t.resend : t.send
               }
             ),
-            data.trackingNote && /* @__PURE__ */ jsx2("p", { className: "wps-mut", children: data.trackingNote })
+            data.trackingNote && /* @__PURE__ */ jsx3("p", { className: "wps-mut", children: data.trackingNote })
           ] }),
-          /* @__PURE__ */ jsx2(
+          (shippedWith?.capabilities?.status || p.deliveryState) && /* @__PURE__ */ jsxs3("div", { className: "wps-mail", children: [
+            /* @__PURE__ */ jsxs3("p", { children: [
+              t.delivery,
+              ": ",
+              /* @__PURE__ */ jsx3("strong", { children: p.deliveryState ? t.states[p.deliveryState] ?? p.deliveryState : t.deliveryNone }),
+              p.deliveryStatus ? ` \u2014 ${p.deliveryStatus}` : "",
+              p.deliveryCheckedAt ? ` (${t.checked} ${when(p.deliveryCheckedAt)})` : ""
+            ] }),
+            shippedWith?.capabilities?.status && /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn", disabled: !!busy, onClick: () => act("status", `${api}/status`, { method: "POST" }, t.statusDone), children: busy === "status" ? t.refreshing : t.refreshStatus })
+          ] }),
+          data.canReturn && (p.returnRef || p.returnNumber) ? /* @__PURE__ */ jsxs3("div", { className: "wps-mail", children: [
+            /* @__PURE__ */ jsxs3("p", { children: [
+              t.returnTitle,
+              ": ",
+              /* @__PURE__ */ jsx3("strong", { children: p.returnNumber || t.returnNoNumber }),
+              " \xB7 ",
+              data.carrierNames?.[p.returnCarrier] ?? p.returnCarrier,
+              " \xB7 ",
+              t.returnKinds[p.returnKind] ?? p.returnKind,
+              " \xB7 ",
+              when(p.returnCreatedAt),
+              p.returnEmailSentAt ? ` \xB7 ${t.returnSentOn} ${when(p.returnEmailSentAt)}` : ""
+            ] }),
+            p.returnKind === "label" && /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
+              /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/return/label?format=${fmt}`, target: "_blank", rel: "noreferrer", children: t.returnPrint }),
+              data.canMailReturn && recipient && /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn", disabled: !!busy, onClick: () => act("returnMail", `${api}/return/send`, { method: "POST" }, t.returnSent), children: busy === "returnMail" ? t.sending : t.returnSend })
+            ] })
+          ] }) : data.canReturn && (shippedWith?.capabilities?.returns?.label || shippedWith?.capabilities?.returns?.pickup) ? /* @__PURE__ */ jsxs3("div", { className: "wps-mail", children: [
+            /* @__PURE__ */ jsx3("p", { className: "wps-mut", children: t.returnTitle }),
+            /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
+              shippedWith.capabilities.returns.label && /* @__PURE__ */ jsx3(
+                "button",
+                {
+                  type: "button",
+                  className: "wps-btn",
+                  disabled: !!busy,
+                  onClick: () => window.confirm(t.returnLabelConfirm) && act("return", `${api}/return`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "label" }) }, t.returnDone),
+                  children: busy === "return" ? t.returnCreating : t.returnLabel
+                }
+              ),
+              shippedWith.capabilities.returns.pickup && /* @__PURE__ */ jsx3(
+                "button",
+                {
+                  type: "button",
+                  className: "wps-btn",
+                  disabled: !!busy,
+                  onClick: () => window.confirm(t.returnPickupConfirm) && act("return", `${api}/return`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "pickup" }) }, t.returnDone),
+                  children: busy === "return" ? t.returnCreating : t.returnPickup
+                }
+              )
+            ] })
+          ] }) : null,
+          /* @__PURE__ */ jsx3(
             "button",
             {
               type: "button",
@@ -931,11 +1600,11 @@ function ShippingPanel({ className, styles } = {}) {
   }
   if (p.status === "processing") {
     return shell(
-      /* @__PURE__ */ jsxs2(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment, { children: [
         head,
         note,
-        /* @__PURE__ */ jsxs2("div", { className: "wps-parcel", children: [
-          /* @__PURE__ */ jsxs2("p", { className: "wps-mut", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "wps-parcel", children: [
+          /* @__PURE__ */ jsxs3("p", { className: "wps-mut", children: [
             t.processing,
             " (",
             t.submitted,
@@ -943,7 +1612,7 @@ function ShippingPanel({ className, styles } = {}) {
             when(p.submittedAt),
             ")."
           ] }),
-          /* @__PURE__ */ jsx2("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: () => act("refresh", `${api}/refresh`, { method: "POST" }, t.gotNumber), children: busy === "refresh" ? t.checking : t.check })
+          /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: () => act("refresh", `${api}/refresh`, { method: "POST" }, t.gotNumber), children: busy === "refresh" ? t.checking : t.check })
         ] })
       ] })
     );
@@ -985,53 +1654,53 @@ function ShippingPanel({ className, styles } = {}) {
     t.created
   );
   return shell(
-    /* @__PURE__ */ jsxs2(Fragment, { children: [
+    /* @__PURE__ */ jsxs3(Fragment, { children: [
       head,
       note,
       pickupForm,
-      /* @__PURE__ */ jsxs2("div", { className: "wps-form", children: [
-        p.status === "error" && p.error && /* @__PURE__ */ jsxs2("div", { className: "wps-msg wps-msg-err", children: [
+      /* @__PURE__ */ jsxs3("div", { className: "wps-form", children: [
+        p.status === "error" && p.error && /* @__PURE__ */ jsxs3("div", { className: "wps-msg wps-msg-err", children: [
           t.lastFailed,
           " ",
           p.error
         ] }),
-        p.status === "cancelled" && /* @__PURE__ */ jsx2("p", { className: "wps-mut", children: t.wasCancelled(p.cancelledNumber, when(p.cancelledAt)) }),
-        state.trackingNumber && p.status !== "ok" && /* @__PURE__ */ jsxs2("p", { className: "wps-mut", children: [
+        p.status === "cancelled" && /* @__PURE__ */ jsx3("p", { className: "wps-mut", children: t.wasCancelled(p.cancelledNumber, when(p.cancelledAt)) }),
+        state.trackingNumber && p.status !== "ok" && /* @__PURE__ */ jsxs3("p", { className: "wps-mut", children: [
           t.manualNumber,
           " ",
           state.trackingNumber
         ] }),
-        /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-          carriers.length > 1 && /* @__PURE__ */ jsxs2("label", { children: [
+        /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+          carriers.length > 1 && /* @__PURE__ */ jsxs3("label", { children: [
             t.carrier,
-            /* @__PURE__ */ jsx2("select", { value: form.carrier, onChange: (e) => pickCarrier(e.target.value), children: carriers.map((c) => /* @__PURE__ */ jsx2("option", { value: c.id, children: c.name }, c.id)) })
+            /* @__PURE__ */ jsx3("select", { value: form.carrier, onChange: (e) => pickCarrier(e.target.value), children: carriers.map((c) => /* @__PURE__ */ jsx3("option", { value: c.id, children: c.name }, c.id)) })
           ] }),
-          /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("label", { children: [
             t.service,
-            /* @__PURE__ */ jsx2("select", { value: form.service, onChange: (e) => set("service", e.target.value), children: services.map((x) => /* @__PURE__ */ jsxs2("option", { value: x.id, children: [
+            /* @__PURE__ */ jsx3("select", { value: form.service, onChange: (e) => set("service", e.target.value), children: services.map((x) => /* @__PURE__ */ jsxs3("option", { value: x.id, children: [
               x.label,
               x.maxGrams ? ` (${t.upTo} ${(x.maxGrams / 1e3).toLocaleString(nf)} kg)` : ""
             ] }, x.id)) })
           ] }),
-          /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("label", { children: [
             t.weight,
-            /* @__PURE__ */ jsx2("input", { type: "number", min: 1, value: form.weightGrams, onChange: (e) => set("weightGrams", Number(e.target.value)) }),
-            data.weightNote && /* @__PURE__ */ jsx2("small", { children: data.weightNote })
+            /* @__PURE__ */ jsx3("input", { type: "number", min: 1, value: form.weightGrams, onChange: (e) => set("weightGrams", Number(e.target.value)) }),
+            data.weightNote && /* @__PURE__ */ jsx3("small", { children: data.weightNote })
           ] }),
-          caps.multiParcel && /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+          caps.multiParcel && /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
             t.parcels,
-            /* @__PURE__ */ jsx2("input", { type: "number", min: 1, value: form.parcels, onChange: (e) => set("parcels", Number(e.target.value)) })
+            /* @__PURE__ */ jsx3("input", { type: "number", min: 1, value: form.parcels, onChange: (e) => set("parcels", Number(e.target.value)) })
           ] })
         ] }),
-        chosen?.maxGrams && form.weightGrams > chosen.maxGrams && /* @__PURE__ */ jsx2("div", { className: "wps-msg wps-msg-err", children: t.tooHeavy(chosen.label, chosen.maxGrams) }),
-        (chosen?.pickupPoint || chosen?.dimensions) && /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-          chosen?.pickupPoint && /* @__PURE__ */ jsxs2("label", { children: [
+        chosen?.maxGrams && form.weightGrams > chosen.maxGrams && /* @__PURE__ */ jsx3("div", { className: "wps-msg wps-msg-err", children: t.tooHeavy(chosen.label, chosen.maxGrams) }),
+        (chosen?.pickupPoint || chosen?.dimensions) && /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+          chosen?.pickupPoint && /* @__PURE__ */ jsxs3("label", { children: [
             t.pickupPoint,
-            /* @__PURE__ */ jsx2("input", { value: form.pickupPointId, onChange: (e) => set("pickupPointId", e.target.value) })
+            /* @__PURE__ */ jsx3("input", { value: form.pickupPointId, onChange: (e) => set("pickupPointId", e.target.value) })
           ] }),
-          chosen?.dimensions && /* @__PURE__ */ jsxs2("label", { children: [
+          chosen?.dimensions && /* @__PURE__ */ jsxs3("label", { children: [
             t.dims,
-            /* @__PURE__ */ jsx2("span", { className: "wps-row", children: [0, 1, 2].map((i) => /* @__PURE__ */ jsx2(
+            /* @__PURE__ */ jsx3("span", { className: "wps-row", children: [0, 1, 2].map((i) => /* @__PURE__ */ jsx3(
               "input",
               {
                 type: "number",
@@ -1043,39 +1712,39 @@ function ShippingPanel({ className, styles } = {}) {
             )) })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-          caps.cod && /* @__PURE__ */ jsxs2("label", { className: "wps-check", children: [
-            /* @__PURE__ */ jsx2("input", { type: "checkbox", checked: codOn && codAllowed, disabled: !codAllowed, onChange: (e) => setCodOn(e.target.checked) }),
+        /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+          caps.cod && /* @__PURE__ */ jsxs3("label", { className: "wps-check", children: [
+            /* @__PURE__ */ jsx3("input", { type: "checkbox", checked: codOn && codAllowed, disabled: !codAllowed, onChange: (e) => setCodOn(e.target.checked) }),
             t.codBox
           ] }),
-          codOn && codAllowed && /* @__PURE__ */ jsxs2("label", { children: [
+          codOn && codAllowed && /* @__PURE__ */ jsxs3("label", { children: [
             t.codAmount,
-            /* @__PURE__ */ jsx2("input", { type: "number", step: "0.01", min: 0, value: form.codAmount, onChange: (e) => set("codAmount", e.target.value) })
+            /* @__PURE__ */ jsx3("input", { type: "number", step: "0.01", min: 0, value: form.codAmount, onChange: (e) => set("codAmount", e.target.value) })
           ] }),
-          caps.declaredValue && /* @__PURE__ */ jsxs2("label", { className: "wps-check", children: [
-            /* @__PURE__ */ jsx2("input", { type: "checkbox", checked: valueOn, onChange: (e) => setValueOn(e.target.checked) }),
+          caps.declaredValue && /* @__PURE__ */ jsxs3("label", { className: "wps-check", children: [
+            /* @__PURE__ */ jsx3("input", { type: "checkbox", checked: valueOn, onChange: (e) => setValueOn(e.target.checked) }),
             t.valueBox
           ] }),
-          valueOn && caps.declaredValue && /* @__PURE__ */ jsxs2("label", { children: [
+          valueOn && caps.declaredValue && /* @__PURE__ */ jsxs3("label", { children: [
             t.value,
-            /* @__PURE__ */ jsx2("input", { type: "number", step: "0.01", min: 0, value: form.declaredValue, onChange: (e) => set("declaredValue", e.target.value) })
+            /* @__PURE__ */ jsx3("input", { type: "number", step: "0.01", min: 0, value: form.declaredValue, onChange: (e) => set("declaredValue", e.target.value) })
           ] })
         ] }),
-        data.payOnDelivery && codAllowed && !codOn && /* @__PURE__ */ jsx2("div", { className: "wps-msg wps-msg-info", children: t.codReminder }),
-        options.length > 0 && /* @__PURE__ */ jsx2("div", { className: "wps-services", children: options.map((s) => /* @__PURE__ */ jsxs2("label", { className: "wps-check", children: [
-          /* @__PURE__ */ jsx2("input", { type: "checkbox", checked: form.options.includes(s.code), onChange: () => toggleOption(s.code) }),
+        data.payOnDelivery && codAllowed && !codOn && /* @__PURE__ */ jsx3("div", { className: "wps-msg wps-msg-info", children: t.codReminder }),
+        options.length > 0 && /* @__PURE__ */ jsx3("div", { className: "wps-services", children: options.map((s) => /* @__PURE__ */ jsxs3("label", { className: "wps-check", children: [
+          /* @__PURE__ */ jsx3("input", { type: "checkbox", checked: form.options.includes(s.code), onChange: () => toggleOption(s.code) }),
           s.label,
           " ",
-          /* @__PURE__ */ jsx2("code", { children: s.code })
+          /* @__PURE__ */ jsx3("code", { children: s.code })
         ] }, s.code)) }),
-        data.chosenDelivery && /* @__PURE__ */ jsxs2("p", { className: "wps-mut wps-chosen", children: [
+        data.chosenDelivery && /* @__PURE__ */ jsxs3("p", { className: "wps-mut wps-chosen", children: [
           t.customerChose,
           ": ",
-          /* @__PURE__ */ jsx2("b", { children: data.chosenDelivery.label }),
+          /* @__PURE__ */ jsx3("b", { children: data.chosenDelivery.label }),
           data.chosenDelivery.pickupPointName ? ` \u2014 ${[data.chosenDelivery.pickupPointName, data.chosenDelivery.pickupPointAddress].filter(Boolean).join(", ")}` : ""
         ] }),
-        /* @__PURE__ */ jsxs2("details", { className: "wps-addr", open: addrOpen, onToggle: (e) => setAddrOpen(e.target.open), children: [
-          /* @__PURE__ */ jsxs2("summary", { children: [
+        /* @__PURE__ */ jsxs3("details", { className: "wps-addr", open: addrOpen, onToggle: (e) => setAddrOpen(e.target.open), children: [
+          /* @__PURE__ */ jsxs3("summary", { children: [
             t.addressee,
             ": ",
             form.addressee.name,
@@ -1088,58 +1757,58 @@ function ShippingPanel({ className, styles } = {}) {
             " \xB7 ",
             t.phoneShort,
             " ",
-            form.addressee.phone || /* @__PURE__ */ jsx2("b", { className: "wps-warn", children: t.missing })
+            form.addressee.phone || /* @__PURE__ */ jsx3("b", { className: "wps-warn", children: t.missing })
           ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-            /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.name,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.name, onChange: (e) => setA("name", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.name, onChange: (e) => setA("name", e.target.value) })
             ] }),
-            /* @__PURE__ */ jsxs2("label", { children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.name2,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.name2, onChange: (e) => setA("name2", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.name2, onChange: (e) => setA("name2", e.target.value) })
             ] })
           ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-            /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.street,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.street, onChange: (e) => setA("street", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.street, onChange: (e) => setA("street", e.target.value) })
             ] }),
-            /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+            /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
               t.postalCode,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.postalCode, onChange: (e) => setA("postalCode", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.postalCode, onChange: (e) => setA("postalCode", e.target.value) })
             ] }),
-            /* @__PURE__ */ jsxs2("label", { children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.city,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.city, onChange: (e) => setA("city", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.city, onChange: (e) => setA("city", e.target.value) })
             ] }),
-            /* @__PURE__ */ jsxs2("label", { className: "wps-narrow", children: [
+            /* @__PURE__ */ jsxs3("label", { className: "wps-narrow", children: [
               t.country,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.country, readOnly: true })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.country, readOnly: true })
             ] })
           ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "wps-row", children: [
-            /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("div", { className: "wps-row", children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.phone,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.phone, onChange: (e) => setA("phone", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.phone, onChange: (e) => setA("phone", e.target.value) })
             ] }),
-            /* @__PURE__ */ jsxs2("label", { children: [
+            /* @__PURE__ */ jsxs3("label", { children: [
               t.email,
-              /* @__PURE__ */ jsx2("input", { value: form.addressee.email, onChange: (e) => setA("email", e.target.value) })
+              /* @__PURE__ */ jsx3("input", { value: form.addressee.email, onChange: (e) => setA("email", e.target.value) })
             ] })
           ] }),
-          /* @__PURE__ */ jsxs2("label", { children: [
+          /* @__PURE__ */ jsxs3("label", { children: [
             t.note,
-            /* @__PURE__ */ jsx2("input", { value: form.note, onChange: (e) => set("note", e.target.value) })
+            /* @__PURE__ */ jsx3("input", { value: form.note, onChange: (e) => set("note", e.target.value) })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs2("label", { className: "wps-check", children: [
-          /* @__PURE__ */ jsx2("input", { type: "checkbox", checked: form.notifyEmail, onChange: (e) => set("notifyEmail", e.target.checked) }),
+        /* @__PURE__ */ jsxs3("label", { className: "wps-check", children: [
+          /* @__PURE__ */ jsx3("input", { type: "checkbox", checked: form.notifyEmail, onChange: (e) => set("notifyEmail", e.target.checked) }),
           t.notify
         ] }),
-        /* @__PURE__ */ jsxs2("div", { className: "wps-actions", children: [
-          /* @__PURE__ */ jsx2("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: create, children: busy === "create" ? t.submitting : t.create }),
-          /* @__PURE__ */ jsx2("span", { className: "wps-mut", children: t.sameDay })
+        /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
+          /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: !!busy, onClick: create, children: busy === "create" ? t.submitting : t.create }),
+          /* @__PURE__ */ jsx3("span", { className: "wps-mut", children: t.sameDay })
         ] })
       ] })
     ] })
@@ -1148,9 +1817,13 @@ function ShippingPanel({ className, styles } = {}) {
 var client_default = ShippingPanel;
 export {
   AddressSearch,
+  BulkShipping,
   CarrierSwitches,
+  CarrierTools,
+  ColorField,
   EmailPreview,
   EmailTemplateNotice,
+  LabelHelp,
   SettingSelect,
   ShippingPanel,
   client_default as default

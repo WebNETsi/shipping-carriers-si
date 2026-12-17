@@ -1,6 +1,17 @@
 import React from 'react';
 
 /**
+ * Above the order list: "Shipments for the selected orders". Opens a review
+ * table — one row per selected order with its carrier, service, weight and
+ * parcels, each changeable — creates the shipments one after another through
+ * the same endpoint the order screen uses, and prints all labels as one PDF.
+ */
+type BulkShippingProps = {
+    collection?: string;
+};
+declare function BulkShipping(props: BulkShippingProps): React.JSX.Element;
+
+/**
  * Field components for the settings screen.
  *
  * SettingSelect  a dropdown for a field that is stored as plain text. The
@@ -74,6 +85,36 @@ type CarrierSwitchesProps = {
  * what was entered there is kept.
  */
 declare function CarrierSwitches(props: CarrierSwitchesProps): React.JSX.Element;
+type CarrierToolsProps = {
+    /** Carrier id (= the tab's field name). */
+    carrier?: string;
+    carrierName?: string;
+    /** Names of the carrier's settings, read from the form for the connection check. */
+    fields?: string[];
+};
+/**
+ * Top of a carrier's tab: whether the carrier is ready and what is missing, a warning while it
+ * points at the test server, and a button that tries the credentials as they stand in the form.
+ * It also fills each empty field's grey placeholder with where its value comes from instead.
+ */
+declare function CarrierTools(props: CarrierToolsProps): React.JSX.Element;
+/**
+ * A colour field: the text input (so #rrggbb or any CSS colour can be typed or pasted) with a
+ * swatch beside it that opens the browser's colour picker. Stored as plain text.
+ */
+declare function ColorField(props: {
+    field?: any;
+    path?: string;
+    readOnly?: boolean;
+}): React.JSX.Element;
+type LabelHelpProps = {
+    /** Slug of the orders collection (the test label is served from its endpoints). */
+    collection?: string;
+    /** Field name of the general tab. Default 'general'. */
+    group?: string;
+};
+/** Under the label settings: what each format looks like on paper, and a test print with the values as they stand in the form. */
+declare function LabelHelp(props: LabelHelpProps): React.JSX.Element;
 
 type ShippingPanelProps = {
     /** Extra class on the root element. */
@@ -83,4 +124,4 @@ type ShippingPanelProps = {
 };
 declare function ShippingPanel({ className, styles }?: ShippingPanelProps): React.JSX.Element | null;
 
-export { AddressSearch, type AddressSearchProps, CarrierSwitches, type CarrierSwitchesProps, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, SettingSelect, type SettingSelectProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };
+export { AddressSearch, type AddressSearchProps, BulkShipping, type BulkShippingProps, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, LabelHelp, type LabelHelpProps, SettingSelect, type SettingSelectProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };

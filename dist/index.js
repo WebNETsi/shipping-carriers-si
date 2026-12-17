@@ -16,18 +16,22 @@ import {
   toA5
 } from "./chunk-RGBRMRDO.js";
 import {
+  DELIVERY_STATES,
+  FINAL_DELIVERY_STATES,
   hasRequired,
   mergeSettings,
   phoneInternational,
   phoneNational,
   settingsFromEnv,
   splitStreet
-} from "./chunk-VUCOMWQH.js";
+} from "./chunk-3LUY73VV.js";
 import {
   ShippingError,
   ShippingValidationError
 } from "./chunk-GQZULETZ.js";
 export {
+  DELIVERY_STATES,
+  FINAL_DELIVERY_STATES,
   LABEL_FORMATS,
   ShippingError,
   ShippingValidationError,

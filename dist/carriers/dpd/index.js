@@ -7,7 +7,7 @@ import {
   money,
   phoneInternational,
   splitStreet
-} from "../../chunk-VUCOMWQH.js";
+} from "../../chunk-3LUY73VV.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -117,6 +117,36 @@ function dpdImportParams(req, cfg) {
     dimension: dim(req.dimensionsCm)
   };
 }
+var DPD_STATES = {
+  CREATED: "created",
+  NOT_YET_PRINTED: "created",
+  PRINTED: "created",
+  PREPARED_TO_SEND: "created",
+  SENT: "created",
+  DRIVERS_PICK_UP: "in_transit",
+  PICK_UP: "in_transit",
+  HUB_SCAN: "in_transit",
+  LOADING: "in_transit",
+  CONSOLIDATION: "in_transit",
+  INBOUND: "in_transit",
+  WAREHOUSE: "in_transit",
+  CUSTOMS_CLEARANCE_PROCESS: "in_transit",
+  EXPORT_IMPORT_CLEARED: "in_transit",
+  ADDITIONAL_INFORMATION: "in_transit",
+  OUT_FOR_DELIVERY: "out_for_delivery",
+  DELIVERED_BY_DRIVER_TO_DPD_PARCELSHOP: "ready_for_pickup",
+  DELIVERED: "delivered",
+  DELIVERY_ATTEMPT_NOT_SUCCESSFUL: "problem",
+  DRIVERS_RETURN: "problem",
+  INBOUND_EXCEPTION: "problem",
+  RETURN_TO_SENDER: "returned",
+  SYSTEM_RETURN: "returned",
+  CANCELLED: "cancelled",
+  CANCELLED_SENT: "cancelled",
+  DELETED: "cancelled",
+  PREPARED_TO_CANCEL: "cancelled"
+};
+var dpdState = (status) => DPD_STATES[String(status).trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? "unknown";
 function client(cfg) {
   const track = (n) => cfg.trackingUrlTemplate.replace("{number}", encodeURIComponent(n));
   const print = async (numbers) => {
@@ -219,6 +249,78 @@ function client(cfg) {
       if (Number(r?.code) !== 0) throw new DpdError(`DPD ni preklical naro\u010Dila prevzema: ${r?.message || "neznana napaka"}`, r?.code);
     },
     status: async (n) => String((await json(cfg, "GET", "parcel/status", { parcel_number: n }))?.parcel_status ?? "UNKNOWN"),
+    track: async ({ trackingNumbers }) => {
+      const text = String((await json(cfg, "GET", "parcel/status", { parcel_number: trackingNumbers[0] }))?.parcel_status ?? "UNKNOWN");
+      return { state: dpdState(text), text, code: text };
+    },
+    createReturn: async (r, opts = {}) => {
+      const en = opts.locale === "en";
+      const a = r.from;
+      const parts = splitStreet(a.street);
+      const house = a.houseNumber || parts.number;
+      const problems = [];
+      if (!a.name?.trim()) problems.push(en ? "The customer name is missing." : "Manjka ime kupca.");
+      if (!parts.street?.trim() || !house) problems.push(en ? "DPD needs the customer\u2019s street with a house number." : "DPD zahteva ulico kupca s hi\u0161no \u0161tevilko.");
+      if (!a.postalCode?.trim() || !a.city?.trim()) problems.push(en ? "The customer\u2019s postal code and city are needed." : "Potrebna sta po\u0161tna \u0161tevilka in kraj kupca.");
+      if (!(r.weightGrams > 0)) problems.push(en ? "Enter the weight of the return parcel." : "Vpi\u0161ite maso paketa za vra\u010Dilo.");
+      const phone = phoneInternational(a.phone, a.country);
+      if (r.kind === "pickup") {
+        if (!phone) problems.push(en ? "DPD needs the customer\u2019s phone for a collection." : "DPD za prevzem pri kupcu potrebuje telefon kupca.");
+        const to = r.to;
+        const toParts = splitStreet(to?.street ?? "");
+        if (!to?.name || !toParts.street || !toParts.number || !to.postalCode || !to.city || !to.phone) problems.push(en ? "Enter the shop\u2019s address with a house number and phone (settings \u2192 Splo\u0161no \u2192 sender address)." : "Vpi\u0161ite naslov trgovine s hi\u0161no \u0161tevilko in telefonom (Nastavitve dostave \u2192 Splo\u0161no \u2192 Naslov po\u0161iljatelja).");
+        if (problems.length) throw new ShippingValidationError(problems, "dpd");
+        const res2 = await json(cfg, "POST", "collection_request/import", {
+          cname: a.name.slice(0, 35),
+          cname1: (a.name2 || "").slice(0, 35),
+          cstreet: parts.street.slice(0, 35),
+          cPropertyNumber: String(house).slice(0, 8),
+          ccity: a.city.slice(0, 35),
+          cpostal: a.postalCode,
+          ccountry: String(a.country || cfg.country).toUpperCase(),
+          cphone: phone,
+          cemail: (a.email || "").slice(0, 30),
+          info1: r.reference.slice(0, 30),
+          info2: (r.note || "").slice(0, 30),
+          rname: to.name.slice(0, 35),
+          rname2: (to.contact || "").slice(0, 35),
+          rstreet: toParts.street.slice(0, 35),
+          rPropertyNumber: String(toParts.number).slice(0, 8),
+          rcity: to.city.slice(0, 35),
+          rpostal: to.postalCode,
+          rcountry: String(to.country || cfg.country).toUpperCase(),
+          rphone: phoneInternational(to.phone ?? "", to.country || cfg.country),
+          remail: (to.email || "").slice(0, 30),
+          num_of_parcel: Math.max(1, Math.trunc(r.parcels ?? 1)),
+          weight: kg(r.weightGrams),
+          pickup_date: r.pickupDate ? r.pickupDate.replace(/-/g, "") : void 0
+        });
+        const ref = String(res2?.reference ?? "").replace(/^\[|\]$/g, "");
+        if (String(res2?.status).toUpperCase() !== "OK" || !ref) throw new DpdError(`DPD ni sprejel naro\u010Dila prevzema pri kupcu: ${res2?.errlog || res2?.status || "neznana napaka"}`, res2?.code);
+        return { kind: "pickup", trackingNumber: "", ref, note: en ? "DPD assigns the parcel number on the day of collection." : "DPD \u0161tevilko paketa dodeli na dan prevzema." };
+      }
+      if (!phone && !a.email?.trim()) problems.push(en ? "DPD needs the customer\u2019s phone or e-mail for a return label." : "DPD za nalepko za vra\u010Dilo potrebuje telefon ali e-po\u0161to kupca.");
+      if (problems.length) throw new ShippingValidationError(problems, "dpd");
+      const res = await json(cfg, "POST", "parcel/import/return", {
+        name1: a.name.slice(0, 35),
+        name2: (a.name2 || "").slice(0, 35),
+        street: parts.street.slice(0, 35),
+        rPropNum: String(house).slice(0, 8),
+        city: a.city.slice(0, 35),
+        country: String(a.country || cfg.country).toUpperCase(),
+        pcode: a.postalCode,
+        email: (a.email || "").slice(0, 50),
+        phone,
+        sender_remark: (r.note || "").slice(0, 50),
+        weight: kg(r.weightGrams),
+        num_of_parcel: Math.max(1, Math.trunc(r.parcels ?? 1)),
+        order_number: r.reference.slice(0, 20)
+      });
+      const numbers = Array.isArray(res?.pl_number) ? res.pl_number.map(String).filter(Boolean) : [];
+      if (res?.status !== "ok" || !numbers.length) throw new DpdError(`DPD ni ustvaril nalepke za vra\u010Dilo: ${res?.errlog || "neznana napaka"}`);
+      const label = await print(numbers);
+      return { kind: "label", trackingNumber: numbers[0], trackingUrl: track(numbers[0]), ref: numbers.join(","), label };
+    },
     check: async () => {
       const r = await json(cfg, "POST", "cities/search/post_code", cfg.country === "HR" ? { buCode: "028", postCode: "10000" } : { buCode: "026", postCode: "1000" });
       if (Number(r?.status) !== 200) throw new DpdError(`DPD je zavrnil preverjanje: ${r?.message || JSON.stringify(r).slice(0, 200)}`);
@@ -233,7 +335,7 @@ var dpd = () => {
     id: "dpd",
     name: "DPD",
     homeCountry: "SI",
-    capabilities: { cod: true, declaredValue: false, multiParcel: true, manifest: true, pickup: true, refresh: false, storeLabel: true, pickupPoints: false, pickupDelivery: true, status: true },
+    capabilities: { cod: true, declaredValue: false, multiParcel: true, manifest: true, pickup: true, refresh: false, storeLabel: true, pickupPoints: false, pickupDelivery: true, status: true, returns: { label: true, pickup: true } },
     settings: [
       { name: "user", type: "text", env: "DPD_USER", required: true, label: { sl: "Uporabni\u0161ko ime (EasyShip)", en: "User (EasyShip)" }, help: { sl: "Enako kot za prijavo v portal EasyShip.", en: "The same as the EasyShip portal login." } },
       { name: "pass", type: "secret", env: "DPD_PASS", required: true, label: { sl: "Geslo", en: "Password" } },
@@ -266,5 +368,6 @@ export {
   createDpdConfig,
   dpd,
   dpdCall,
-  dpdImportParams
+  dpdImportParams,
+  dpdState
 };

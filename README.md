@@ -110,6 +110,8 @@ Full reference: [docs/core-api.md](docs/core-api.md).
 
 ## Documentation
 
+- **For the shop's staff:** user guide with screenshots — [English](docs/user-guide/en.md) ([PDF](docs/user-guide/User-guide-EN.pdf)) · [slovensko](docs/user-guide/sl.md) ([PDF](docs/user-guide/Navodila-za-uporabo-SL.pdf))
+- [Labels and printing](docs/labels.md) — formats and paper, where labels are kept, printing for several orders, the test label
 - [First install and test checklist](docs/first-install.md) — adding the package to a new project step by step, and what to test before going live
 - [Payload plugin](docs/payload-plugin.md) — options, `mapOrder`, fields, endpoints, the panel and its styling, the tracking e-mail, hooks
 - [Checkout](docs/checkout.md) — delivery options and prices, price lists, pickup points, address search, storefront components, the order-time check

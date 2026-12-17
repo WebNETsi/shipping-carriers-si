@@ -5,7 +5,7 @@ import {
   hasRequired,
   money,
   phoneInternational
-} from "../../chunk-VUCOMWQH.js";
+} from "../../chunk-3LUY73VV.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -42,6 +42,17 @@ var pickCI = (o, name) => {
   for (const k of Object.keys(o)) if (k.toLowerCase() === want) return o[k];
   return void 0;
 };
+function expressOneState(text) {
+  const t = String(text).toLowerCase();
+  if (!t.trim()) return "unknown";
+  if (/(not delivered|unsuccessful|failed|neuspe|ni (bil[aoi]? )?dostavljen|zavrn)/.test(t)) return "problem";
+  if (/(return|vrnjen|vračil|vracil)/.test(t)) return "returned";
+  if (/(cancel|storn|preklic)/.test(t)) return "cancelled";
+  if (/(delivered|dostavljen|vročen|vrocen|prevzel)/.test(t)) return "delivered";
+  if (/(out for delivery|on delivery|na dostavi|v dostavi)/.test(t)) return "out_for_delivery";
+  if (/(parcel ?shop|locker|paketomat|čaka na prevzem|caka na prevzem|ready for pick)/.test(t)) return "ready_for_pickup";
+  return "in_transit";
+}
 async function expressOneCall(cfg, method, route, opts = {}) {
   const doFetch = cfg.fetch ?? fetch;
   const q = new URLSearchParams({ apikey: cfg.apiKey });
@@ -201,6 +212,21 @@ function client(cfg) {
       const parcels = (await trackingNumbersOf(id)).map((n) => ({ trackingNumber: n, trackingUrl: track(n) }));
       return { state: "ok", ref, parcels, trackingNumber: parcels[0].trackingNumber, trackingUrl: parcels[0].trackingUrl, label };
     },
+    // Tracking: the shipment's scan events (ShipmentTrackingApi, GET shipmentbyid). The documentation lists no status
+    // ids, so the state is read from the wording — and stays "unknown" when the wording is not recognised.
+    track: async ({ ref }) => {
+      const id = ids(ref)[0];
+      if (!id) return { state: "unknown", text: "" };
+      const r = await expressOneCall(cfg, "GET", "shipmentbyid", { query: { shipmentId: id } });
+      const shipment = pickCI(r, "data");
+      const events = Array.isArray(pickCI(shipment, "events")) ? pickCI(shipment, "events") : [];
+      const time = (e) => Date.parse(String(pickCI(e, "timeOfScan") ?? "")) || 0;
+      const latest = [...events].sort((x, y) => time(y) - time(x))[0];
+      if (!latest) return { state: "created", text: "" };
+      const text = String(pickCI(latest, "statusDescription") || pickCI(latest, "statusDescriptionEN") || pickCI(latest, "statusName") || "");
+      const code = pickCI(latest, "statusID") != null ? String(pickCI(latest, "statusID")) : void 0;
+      return { state: expressOneState([pickCI(latest, "statusDescriptionEN"), pickCI(latest, "statusName"), text].filter(Boolean).join(" ")), text, ...code ? { code } : {}, ...time(latest) ? { at: new Date(time(latest)).toISOString() } : {} };
+    },
     label: async ({ ref }) => labelFrom(await expressOneCall(cfg, "POST", "reprintlabels", { body: ids(ref) }), "reprintlabels"),
     cancel: async ({ ref }) => {
       try {
@@ -275,7 +301,7 @@ var expressOne = () => {
     id: "expressone",
     name: "Express One",
     homeCountry: "SI",
-    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: true, refresh: false, storeLabel: false, pickupPoints: true, pickupDelivery: true, status: false },
+    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: true, refresh: false, storeLabel: false, pickupPoints: true, pickupDelivery: true, status: true },
     settings: [
       { name: "apiKey", type: "secret", env: "EXPRESSONE_API_KEY", required: true, label: { sl: "API klju\u010D", en: "API key" } },
       { name: "codIban", type: "text", env: "EXPRESSONE_COD_IBAN", label: { sl: "TRR (IBAN) za odkupnino", en: "IBAN for cash on delivery" } },
@@ -312,5 +338,6 @@ export {
   expressOneCall,
   expressOneCreateBody,
   expressOneDryRun,
+  expressOneState,
   pickCI
 };

@@ -57,7 +57,7 @@ Projects on Next.js 16 with `cacheComponents` and `partialPrefetching`: add `exp
 In the admin, open **Nastavitve dostave** (Shipping settings):
 
 1. Switch on the carriers the shop has a contract with (the row above the tabs).
-2. On each carrier's tab, enter its credentials. Passwords and keys are stored encrypted with `SHIPPING_ENCRYPTION_KEY`, or `PAYLOAD_SECRET` when that is not set. If that key ever changes, they must be entered again.
+2. On each carrier's tab, enter its credentials and click **Preveri povezavo**; the status at the top of the tab turns to "Pripravljen" after saving. Passwords and keys are stored encrypted with `SHIPPING_ENCRYPTION_KEY`, or `PAYLOAD_SECRET` when that is not set. If that key ever changes, they must be entered again.
 3. On **Splošno**: label format and the sender address.
 4. On **E-pošta**: shop name, logo, colours; check the preview. The e-mail is sent through the project's own Payload e-mail adapter (SMTP); if the project has none, Payload only prints it to the console.
 
@@ -90,7 +90,13 @@ Admin
 - [ ] Settings screen opens; carrier switches show; a switched-off carrier's tab disappears and comes back with its values
 - [ ] Credentials saved; after reload they show as a mask, not as text
 - [ ] Address search fills street, postal code and city for a real address
+- [ ] Test label prints whole and in the right place on the shop's printer and paper
+- [ ] Several orders: review table opens from the order list, shipments are created, all labels print as one PDF
+- [ ] The label folder (`shipping-labels`) is kept across deploys and is in the backups
+- [ ] Status cron job is set up and its answer shows `checked` going up
 - [ ] E-mail preview shows the right template in every language the shop uses
+- [ ] "Preveri povezavo" answers "Povezava deluje" for every carrier that is switched on
+- [ ] "Pošlji test" delivers the tracking e-mail to a real mailbox
 
 Per carrier that is switched on (repeat for each)
 - [ ] Carrier: … Environment: test / production
@@ -102,6 +108,9 @@ Per carrier that is switched on (repeat for each)
 - [ ] Cash on delivery: amount on the label and in the carrier's system is right
 - [ ] Two parcels in one shipment: two labels, two numbers
 - [ ] Pickup point / parcel locker delivery (if used)
+- [ ] Delivery status: "Osveži stanje" shows a sensible status; after delivery it says "Dostavljeno"
+- [ ] Return label created, prints, and reaches the customer by e-mail (if the carrier offers it)
+- [ ] Collection at the customer ordered and confirmed by the carrier (if the carrier offers it)
 - [ ] The carrier confirmed the test shipments look right on their side (if they ask for it)
 
 Tracking e-mail
