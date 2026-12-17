@@ -1,24 +1,24 @@
-# @webnet/shipping-carriers
+# @webnetsi/shipping-carriers
 
 Shipping carriers for Node and Payload CMS, behind one interface:
 
 | Carrier | Import | Service |
 |---|---|---|
-| Pošta Slovenije | `@webnet/shipping-carriers/posta` | eSpremnica REST |
-| DPD Slovenia / Croatia | `@webnet/shipping-carriers/dpd` | EasyShip web service |
-| Express One Slovenia | `@webnet/shipping-carriers/expressone` | Client API v1 |
-| GLS Slovenia / Croatia | `@webnet/shipping-carriers/gls` | MyGLS API |
+| Pošta Slovenije | `@webnetsi/shipping-carriers/posta` | eSpremnica REST |
+| DPD Slovenia / Croatia | `@webnetsi/shipping-carriers/dpd` | EasyShip web service |
+| Express One Slovenia | `@webnetsi/shipping-carriers/expressone` | Client API v1 |
+| GLS Slovenia / Croatia | `@webnetsi/shipping-carriers/gls` | MyGLS API |
 
 With each you can create a shipment, get the tracking number, print the label (A5 / A6 / 4× on A4) and cancel. Where the carrier supports it: order a courier pickup, fetch the daily handover list, list parcel shops.
 
 It also covers the **checkout**: delivery options with prices for a cart (per carrier, to the door or to a parcel locker), price lists by weight and country, free-delivery rules, a pickup-point picker with address search and an optional map, and a server-side check at order time — see [docs/checkout.md](docs/checkout.md).
 
-On top of the carriers sits a **Payload CMS plugin** (`@webnet/shipping-carriers/payload`):
+On top of the carriers sits a **Payload CMS plugin** (`@webnetsi/shipping-carriers/payload`):
 
 - a panel on the order screen — pick the carrier, create the shipment, print, e-mail the tracking number, cancel, order a pickup;
 - a **settings screen** (a Payload global) for carrier credentials, the default carrier, label format, sender address and e-mail branding — read on every request, so a change needs no rebuild or restart; passwords and API keys are stored encrypted and never shown again;
 - a brandable tracking e-mail in sl / en / de / hr / sr / mk;
-- checkout: public endpoints for delivery options and pickup points, price lists on the settings screen, and React components for the storefront (`@webnet/shipping-carriers/checkout/client`).
+- checkout: public endpoints for delivery options and pickup points, price lists on the settings screen, and React components for the storefront (`@webnetsi/shipping-carriers/checkout/client`).
 
 A project loads only the carriers it imports.
 
@@ -35,19 +35,21 @@ For DPD, Express One and GLS the requests follow the documentation and are cover
 
 ## Install
 
-`dist/` is committed, so installing from git needs no build step. Pin a tag:
+From the npm registry:
 
 ```bash
-pnpm add "git+https://github.com/WebNETsi/shipping-carriers-si.git#v0.1.2"
+pnpm add @webnetsi/shipping-carriers
 ```
+
+A git tag still works too (`dist/` is committed, so no build step is needed): `pnpm add "git+https://github.com/WebNETsi/shipping-carriers-si.git#v0.1.3"`.
 
 ## Quick start: Payload
 
 ```ts
 // payload.config.ts
-import { shippingPlugin } from '@webnet/shipping-carriers/payload'
-import { posta } from '@webnet/shipping-carriers/posta'
-import { dpd } from '@webnet/shipping-carriers/dpd'
+import { shippingPlugin } from '@webnetsi/shipping-carriers/payload'
+import { posta } from '@webnetsi/shipping-carriers/posta'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
 
 export default buildConfig({
   // …
@@ -88,8 +90,8 @@ Open **Nastavitve dostave** in the admin, enter the carrier credentials, and ope
 ## Quick start: without Payload
 
 ```ts
-import { settingsFromEnv } from '@webnet/shipping-carriers'
-import { dpd } from '@webnet/shipping-carriers/dpd'
+import { settingsFromEnv } from '@webnetsi/shipping-carriers'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
 
 const carrier = dpd()
 const client = carrier.connect(settingsFromEnv(carrier))       // DPD_USER, DPD_PASS, …

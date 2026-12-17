@@ -24,12 +24,12 @@ export const RAW_CONTEXT = 'shippingSettingsRaw'
 
 export const isEncrypted = (v: unknown): boolean => typeof v === 'string' && v.startsWith(SECRET_PREFIX)
 
-const keyFrom = (secret: string) => createHash('sha256').update(`@webnet/shipping-carriers:settings:${secret}`).digest()
+const keyFrom = (secret: string) => createHash('sha256').update(`@webnetsi/shipping-carriers:settings:${secret}`).digest()
 
 /** The secret the key is derived from: SHIPPING_ENCRYPTION_KEY, else Payload's secret. */
 export function encryptionSecret(payload: { secret?: string } | undefined): string {
   const s = process.env.SHIPPING_ENCRYPTION_KEY || payload?.secret || ''
-  if (!s) throw new Error('@webnet/shipping-carriers: no encryption key — set PAYLOAD_SECRET (or SHIPPING_ENCRYPTION_KEY).')
+  if (!s) throw new Error('@webnetsi/shipping-carriers: no encryption key — set PAYLOAD_SECRET (or SHIPPING_ENCRYPTION_KEY).')
   return s
 }
 

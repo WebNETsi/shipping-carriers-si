@@ -153,7 +153,7 @@ describe('shippingPlugin config', () => {
     const env = postaTab.find((x: any) => x.name === 'env')
     expect(env.type).toBe('text')
     // Entered through a dropdown, stored as text: the options travel to the admin component.
-    expect(env.admin.components.Field).toEqual({ path: '@webnet/shipping-carriers/payload/client#SettingSelect', clientProps: { options: [{ label: 'Test (tstePortal)', value: 'test' }, { label: 'Produkcija (ePortal)', value: 'production' }], multiple: false, placeholder: { sl: 'Privzeto: Test (tstePortal)', en: 'Default: Test (tstePortal)' } } })
+    expect(env.admin.components.Field).toEqual({ path: '@webnetsi/shipping-carriers/payload/client#SettingSelect', clientProps: { options: [{ label: 'Test (tstePortal)', value: 'test' }, { label: 'Produkcija (ePortal)', value: 'production' }], multiple: false, placeholder: { sl: 'Privzeto: Test (tstePortal)', en: 'Default: Test (tstePortal)' } } })
     expect(env.admin.description.sl).toContain('POSTA_ENV')
     expect(env.validate('production')).toBe(true)
     expect(env.validate('')).toBe(true)
@@ -163,7 +163,7 @@ describe('shippingPlugin config', () => {
     expect(all).not.toContain('"type":"select"')
     const general = tabs[0].fields
     // Carriers are switched on and off in one place, above the tabs.
-    expect(g.fields[0]).toMatchObject({ name: 'carrierSwitches', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#CarrierSwitches', clientProps: { carriers: [{ id: 'posta', name: 'Pošta Slovenije', on: true, tab: 2 }, { id: 'dpd', name: 'DPD', on: true, tab: 3 }, { id: 'expressone', name: 'Express One', on: true, tab: 4 }] } } } } })
+    expect(g.fields[0]).toMatchObject({ name: 'carrierSwitches', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#CarrierSwitches', clientProps: { carriers: [{ id: 'posta', name: 'Pošta Slovenije', on: true, tab: 2 }, { id: 'dpd', name: 'DPD', on: true, tab: 3 }, { id: 'expressone', name: 'Express One', on: true, tab: 4 }] } } } } })
     // No Payload condition on the tabs: it would drop the hidden carrier's fields from the form.
     expect(tabs.every((t: any) => !t.admin?.condition)).toBe(true)
     const some = shippingPlugin({ mapOrder, carriers: [posta(), dpd()], settings: { enabledByDefault: ['posta'] } })(baseConfig()) as any
@@ -175,7 +175,7 @@ describe('shippingPlugin config', () => {
     expect(general[1].fields[0].admin.components.Field.clientProps.options.map((x: any) => x.value)).toEqual(['a5', 'a6', 'a4'])
     // The sender address has a search box (GURS) that fills the three fields beside it.
     const sender = general.find((x: any) => x.name === 'sender')
-    expect(sender.fields[1]).toMatchObject({ name: 'addressSearch', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#AddressSearch' } } } })
+    expect(sender.fields[1]).toMatchObject({ name: 'addressSearch', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#AddressSearch' } } } })
     expect(tabs[4].fields.flatMap((x: any) => x.fields ?? [x]).map((x: any) => x.name)).toEqual(expect.arrayContaining(['brandName', 'logoUrl', 'primaryColor', 'footer', 'from', 'replyTo']))
   })
 
@@ -534,7 +534,7 @@ describe('tracking e-mail', () => {
     const h = harness({ carriers: [f.carrier], email: { brand, replyTo: 'code@shop.example' }, global: { ...KEY, email: { brandName: 'Shranjeno ime', primaryColor: '#0044cc', from: 'Trgovina <info@shop.example>' } } })
     const ep = h.config.endpoints.find((e: any) => e.path === '/shipping/email-preview')
     const tab = h.config.globals.at(-1).fields[1].tabs.at(-1)
-    expect(tab.fields.at(-1)).toMatchObject({ name: 'emailPreview', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailPreview' } } } })
+    expect(tab.fields.at(-1)).toMatchObject({ name: 'emailPreview', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#EmailPreview' } } } })
     const ask = async (body: any, user: any = { id: 1 }, p: any = h.payload) => {
       const res: Response = await ep.handler({ user, payload: p, url: 'http://localhost/api/shipping/email-preview', i18n: { language: 'sl' }, json: async () => body })
       return { status: res.status, body: await res.json() }
@@ -569,7 +569,7 @@ describe('tracking e-mail', () => {
     const res: Response = await ownEp.handler({ user: { id: 1 }, payload: own.payload, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({ email: { primaryColor: '#123456' } }) })
     expect(await res.json()).toMatchObject({ subject: 'Lastna', html: '<p>lastna CE123456789SI true</p>', customTemplate: true })
     const noticeOf = (x: any) => x.config.globals.at(-1).fields[1].tabs.at(-1).fields[0]
-    expect(noticeOf(own)).toMatchObject({ name: 'emailNotice', type: 'ui', admin: { components: { Field: { path: '@webnet/shipping-carriers/payload/client#EmailTemplateNotice', clientProps: { kind: 'template' } } } } })
+    expect(noticeOf(own)).toMatchObject({ name: 'emailNotice', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice', clientProps: { kind: 'template' } } } } })
     expect(noticeOf(h).type).toBe('row')
 
     // sendTracking: the shop sends the e-mail itself — no preview, no endpoint.

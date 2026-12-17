@@ -77,10 +77,10 @@ var SECRET_PREFIX = "enc:v1:";
 var SECRET_MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 var RAW_CONTEXT = "shippingSettingsRaw";
 var isEncrypted = (v) => typeof v === "string" && v.startsWith(SECRET_PREFIX);
-var keyFrom = (secret) => createHash("sha256").update(`@webnet/shipping-carriers:settings:${secret}`).digest();
+var keyFrom = (secret) => createHash("sha256").update(`@webnetsi/shipping-carriers:settings:${secret}`).digest();
 function encryptionSecret(payload) {
   const s = process.env.SHIPPING_ENCRYPTION_KEY || payload?.secret || "";
-  if (!s) throw new Error("@webnet/shipping-carriers: no encryption key \u2014 set PAYLOAD_SECRET (or SHIPPING_ENCRYPTION_KEY).");
+  if (!s) throw new Error("@webnetsi/shipping-carriers: no encryption key \u2014 set PAYLOAD_SECRET (or SHIPPING_ENCRYPTION_KEY).");
   return s;
 }
 function encryptSecret(plain, secret) {
@@ -125,10 +125,10 @@ function secretHooks(slug, group, name) {
 }
 
 // src/payload/fields.ts
-var PANEL_COMPONENT = "@webnet/shipping-carriers/payload/client#ShippingPanel";
-var SELECT_COMPONENT = "@webnet/shipping-carriers/payload/client#SettingSelect";
-var ADDRESS_COMPONENT = "@webnet/shipping-carriers/payload/client#AddressSearch";
-var EMAIL_PREVIEW_COMPONENT = "@webnet/shipping-carriers/payload/client#EmailPreview";
+var PANEL_COMPONENT = "@webnetsi/shipping-carriers/payload/client#ShippingPanel";
+var SELECT_COMPONENT = "@webnetsi/shipping-carriers/payload/client#SettingSelect";
+var ADDRESS_COMPONENT = "@webnetsi/shipping-carriers/payload/client#AddressSearch";
+var EMAIL_PREVIEW_COMPONENT = "@webnetsi/shipping-carriers/payload/client#EmailPreview";
 function choiceField(args) {
   const values = args.options.map((o) => o.value);
   const list = (v) => args.multiple ? String(v ?? "").split(/[\s,;]+/).filter(Boolean) : [String(v)];
@@ -152,9 +152,9 @@ function choiceField(args) {
   };
 }
 var addressSearchField = (name = "addressSearch", targets) => ({ name, type: "ui", admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } });
-var CARRIER_SWITCHES_COMPONENT = "@webnet/shipping-carriers/payload/client#CarrierSwitches";
+var CARRIER_SWITCHES_COMPONENT = "@webnetsi/shipping-carriers/payload/client#CarrierSwitches";
 var carrierSwitchesField = (carriers, name = "carrierSwitches") => ({ name, type: "ui", admin: { components: { Field: { path: CARRIER_SWITCHES_COMPONENT, clientProps: { carriers } } } } });
-var EMAIL_NOTICE_COMPONENT = "@webnet/shipping-carriers/payload/client#EmailTemplateNotice";
+var EMAIL_NOTICE_COMPONENT = "@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice";
 var emailNoticeField = (kind, name = "emailNotice") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_NOTICE_COMPONENT, clientProps: { kind } } } } });
 var emailPreviewField = (name = "emailPreview", group = "email") => ({ name, type: "ui", admin: { components: { Field: { path: EMAIL_PREVIEW_COMPONENT, clientProps: { group } } } } });
 var COUNTRY_OPTIONS = [
@@ -479,7 +479,7 @@ var toPoint = (d) => ({
   cod: d.cod !== false
 });
 function createCheckout(o, payload) {
-  if (!o.checkout) throw new Error("@webnet/shipping-carriers: checkout is switched off (checkout: false).");
+  if (!o.checkout) throw new Error("@webnetsi/shipping-carriers: checkout is switched off (checkout: false).");
   const ck = o.checkout;
   const pointsCache = /* @__PURE__ */ new Map();
   const geoCache = /* @__PURE__ */ new Map();
@@ -648,7 +648,7 @@ function shippingCheckout(payload) {
   const hit = instances.get(payload);
   if (hit) return hit;
   const o = payload.config?.custom?.[CUSTOM_KEY];
-  if (!o) throw new Error("@webnet/shipping-carriers: shippingPlugin is not in this Payload config.");
+  if (!o) throw new Error("@webnetsi/shipping-carriers: shippingPlugin is not in this Payload config.");
   const made = createCheckout(o, payload);
   instances.set(payload, made);
   return made;
@@ -1725,17 +1725,17 @@ var resolveOptions = (o) => ({
 // src/payload/plugin.ts
 var shippingPlugin = (options) => (incoming) => {
   if (options.disabled) return incoming;
-  if (typeof options?.mapOrder !== "function") throw new Error("@webnet/shipping-carriers: shippingPlugin needs a mapOrder function.");
-  if (!Array.isArray(options.carriers) || !options.carriers.length) throw new Error("@webnet/shipping-carriers: shippingPlugin needs at least one carrier, e.g. carriers: [posta()].");
+  if (typeof options?.mapOrder !== "function") throw new Error("@webnetsi/shipping-carriers: shippingPlugin needs a mapOrder function.");
+  if (!Array.isArray(options.carriers) || !options.carriers.length) throw new Error("@webnetsi/shipping-carriers: shippingPlugin needs at least one carrier, e.g. carriers: [posta()].");
   const ids = options.carriers.map((c) => c.id);
-  if (new Set(ids).size !== ids.length) throw new Error(`@webnet/shipping-carriers: each carrier may be listed once (got ${ids.join(", ")}).`);
+  if (new Set(ids).size !== ids.length) throw new Error(`@webnetsi/shipping-carriers: each carrier may be listed once (got ${ids.join(", ")}).`);
   const o = resolveOptions(options);
   const collections = incoming.collections ?? [];
   if (!collections.some((c) => c.slug === o.collection)) {
-    throw new Error(`@webnet/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`);
+    throw new Error(`@webnetsi/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`);
   }
   if (o.settings && (incoming.globals ?? []).some((g) => g.slug === o.settings.slug)) {
-    throw new Error(`@webnet/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`);
+    throw new Error(`@webnetsi/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`);
   }
   const settingsAccess = async ({ req }) => {
     if (o.settings?.access) return Boolean(await o.settings.access({ req }));
@@ -1743,7 +1743,7 @@ var shippingPlugin = (options) => (incoming) => {
     return collectionAllows(o.collection, req);
   };
   if (o.checkout && collections.some((c) => c.slug === o.checkout.pointsSlug)) {
-    throw new Error(`@webnet/shipping-carriers: a collection with the slug "${o.checkout.pointsSlug}" already exists. Set checkout.pointsSlug to another name.`);
+    throw new Error(`@webnetsi/shipping-carriers: a collection with the slug "${o.checkout.pointsSlug}" already exists. Set checkout.pointsSlug to another name.`);
   }
   return {
     ...incoming,

@@ -5,7 +5,7 @@ import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } f
  * DPD Slovenia / DPD Croatia — EasyShip web service
  * ("DPD EasyShip Webservice User Manual", version 2.2, 3 June 2026).
  *
- *   import { dpd } from '@webnet/shipping-carriers/dpd'
+ *   import { dpd } from '@webnetsi/shipping-carriers/dpd'
  *
  * How it behaves (and how this adapter deals with it):
  *  - Every call is a POST/GET with the parameters in the query string and HTTP

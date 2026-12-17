@@ -2,7 +2,7 @@
 
 | | Pošta Slovenije | DPD (SI / HR) | Express One (SI) | GLS (SI / HR) |
 |---|---|---|---|---|
-| Import | `posta()` from `@webnet/shipping-carriers/posta` | `dpd()` from `@webnet/shipping-carriers/dpd` | `expressOne()` from `@webnet/shipping-carriers/expressone` | `gls()` from `@webnet/shipping-carriers/gls` |
+| Import | `posta()` from `@webnetsi/shipping-carriers/posta` | `dpd()` from `@webnetsi/shipping-carriers/dpd` | `expressOne()` from `@webnetsi/shipping-carriers/expressone` | `gls()` from `@webnetsi/shipping-carriers/gls` |
 | Test environment | Yes | **No** | **No** (a dry run instead) | Yes (separate account, no COD) |
 | Cash on delivery | Yes | Yes (a parcel type) | Yes | Yes |
 | Declared / insured value | Yes | No | Yes | Yes (one parcel) |
@@ -40,7 +40,7 @@ Services: `138` MojPaket Mini (≤ 500 g), `133` Midi, `135` Maxi, and the inter
 
 Creation is asynchronous: `create` waits a few seconds for the tracking number and otherwise returns `processing`; `refresh(ref)` asks again. The manifest (popis) call needs the `ref` of one of that day's shipments — the plugin finds it itself.
 
-The full low-level client (`createShipment` with several records, `getStatus`, `getDocument`, `getPopis`, `deleteParcel`, …) is exported from `@webnet/shipping-carriers/posta` under the same names as in `@webnet/posta-slovenije`.
+The full low-level client (`createShipment` with several records, `getStatus`, `getDocument`, `getPopis`, `deleteParcel`, …) is exported from `@webnetsi/shipping-carriers/posta` under the same names as in `@webnet/posta-slovenije`.
 
 ---
 
@@ -173,4 +173,4 @@ If a call fails, GLS offered to look at the request and the answer — send both
 
 ## Adding another carrier
 
-Implement `Carrier` from `@webnet/shipping-carriers` ([core-api.md](core-api.md#the-carrier-interface)) in `src/carriers/<id>/index.ts`, add the entry to `tsup.config.ts` and the export to `package.json`. The settings tab, the panel and the endpoints pick it up from the definition — no plugin changes. See [development.md](development.md).
+Implement `Carrier` from `@webnetsi/shipping-carriers` ([core-api.md](core-api.md#the-carrier-interface)) in `src/carriers/<id>/index.ts`, add the entry to `tsup.config.ts` and the export to `package.json`. The settings tab, the panel and the endpoints pick it up from the definition — no plugin changes. See [development.md](development.md).

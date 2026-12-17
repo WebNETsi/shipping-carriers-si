@@ -94,7 +94,7 @@ To list the *nearest* points the picker needs coordinates for the customer's add
 
 ```tsx
 'use client'
-import { DeliveryOptions, type DeliverySelection } from '@webnet/shipping-carriers/checkout/client'
+import { DeliveryOptions, type DeliverySelection } from '@webnetsi/shipping-carriers/checkout/client'
 import 'leaflet/dist/leaflet.css'                       // only when you use the map
 
 const [delivery, setDelivery] = useState<DeliverySelection | null>(null)
@@ -130,8 +130,8 @@ The component refetches when the cart changes. If the selected option stops bein
 Never store a delivery price that came from the browser. In your order route:
 
 ```ts
-import { shippingCheckout } from '@webnet/shipping-carriers/payload'
-import { ShippingValidationError } from '@webnet/shipping-carriers'
+import { shippingCheckout } from '@webnetsi/shipping-carriers/payload'
+import { ShippingValidationError } from '@webnetsi/shipping-carriers'
 
 const cart = { country, weightGrams, value, payOnDelivery, freeShipping: coupon?.freeShipping }   // computed on the server
 try {
@@ -179,10 +179,10 @@ shippingPlugin({
 
 ## Without Payload
 
-The engine is plain functions in `@webnet/shipping-carriers/checkout`:
+The engine is plain functions in `@webnetsi/shipping-carriers/checkout`:
 
 ```ts
-import { quoteOptions, verifySelection, nearestPoints, searchPoints, geocodeGurs } from '@webnet/shipping-carriers/checkout'
+import { quoteOptions, verifySelection, nearestPoints, searchPoints, geocodeGurs } from '@webnetsi/shipping-carriers/checkout'
 
 const options = quoteOptions({
   cart: { country: 'SI', weightGrams: 1500, value: 40 },

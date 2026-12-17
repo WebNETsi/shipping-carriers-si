@@ -5,7 +5,7 @@ import { O as OptionDef, S as ServiceDef, C as Carrier, a as ShipmentRequest } f
  * Express One Slovenia — Client API v1 (https://api.expressone.si/doc/clientapi,
  * OpenAPI read on 16 December 2026).
  *
- *   import { expressOne } from '@webnet/shipping-carriers/expressone'
+ *   import { expressOne } from '@webnetsi/shipping-carriers/expressone'
  *
  * How the API works (and how this adapter uses it):
  *  - Every call carries `?apikey=…`. All answers are HTTP 200; the body's

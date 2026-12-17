@@ -103,7 +103,7 @@ shippingPlugin({
 ## Reading the settings yourself
 
 ```ts
-import { loadSettings, generalSettings, brandFromSettings, SETTINGS_SLUG } from '@webnet/shipping-carriers/payload'
+import { loadSettings, generalSettings, brandFromSettings, SETTINGS_SLUG } from '@webnetsi/shipping-carriers/payload'
 ```
 
 `loadSettings(options, req)` returns the saved document (or `{}`), `generalSettings(doc)` the resolved general tab, `brandFromSettings(doc, base)` an `EmailBrand`.

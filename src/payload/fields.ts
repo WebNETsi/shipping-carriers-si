@@ -3,10 +3,10 @@ import type { ShippingFieldNames, ShippingPanelOptions } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export const PANEL_COMPONENT = '@webnet/shipping-carriers/payload/client#ShippingPanel'
-export const SELECT_COMPONENT = '@webnet/shipping-carriers/payload/client#SettingSelect'
-export const ADDRESS_COMPONENT = '@webnet/shipping-carriers/payload/client#AddressSearch'
-export const EMAIL_PREVIEW_COMPONENT = '@webnet/shipping-carriers/payload/client#EmailPreview'
+export const PANEL_COMPONENT = '@webnetsi/shipping-carriers/payload/client#ShippingPanel'
+export const SELECT_COMPONENT = '@webnetsi/shipping-carriers/payload/client#SettingSelect'
+export const ADDRESS_COMPONENT = '@webnetsi/shipping-carriers/payload/client#AddressSearch'
+export const EMAIL_PREVIEW_COMPONENT = '@webnetsi/shipping-carriers/payload/client#EmailPreview'
 
 type L = string | { sl: string; en: string }
 export type ChoiceOption = { label: L; value: string }
@@ -43,13 +43,13 @@ export function choiceField(args: { name: string; label: L; options: ChoiceOptio
 export const addressSearchField = (name = 'addressSearch', targets?: { street?: string; postalCode?: string; city?: string }): Field =>
   ({ name, type: 'ui', admin: { components: { Field: { path: ADDRESS_COMPONENT, clientProps: { targets: targets ?? {} } } } } }) as Field
 
-export const CARRIER_SWITCHES_COMPONENT = '@webnet/shipping-carriers/payload/client#CarrierSwitches'
+export const CARRIER_SWITCHES_COMPONENT = '@webnetsi/shipping-carriers/payload/client#CarrierSwitches'
 
 /** The list of carriers with an on/off switch each, above the tabs. Each switch is the carrier's own `<id>.enabled` field; `tab` is the position of its tab (1-based). */
 export const carrierSwitchesField = (carriers: { id: string; name: string; on: boolean; tab: number }[], name = 'carrierSwitches'): Field =>
   ({ name, type: 'ui', admin: { components: { Field: { path: CARRIER_SWITCHES_COMPONENT, clientProps: { carriers } } } } }) as Field
 
-export const EMAIL_NOTICE_COMPONENT = '@webnet/shipping-carriers/payload/client#EmailTemplateNotice'
+export const EMAIL_NOTICE_COMPONENT = '@webnetsi/shipping-carriers/payload/client#EmailTemplateNotice'
 
 /**
  * A notice at the top of the E-pošta tab when the project's code decides the

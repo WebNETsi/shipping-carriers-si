@@ -19,28 +19,28 @@
       "node"
     ],
     "paths": {
-      "@webnet/shipping-carriers": [
+      "@webnetsi/shipping-carriers": [
         "./src/index.ts"
       ],
-      "@webnet/shipping-carriers/posta": [
+      "@webnetsi/shipping-carriers/posta": [
         "./src/carriers/posta/index.ts"
       ],
-      "@webnet/shipping-carriers/dpd": [
+      "@webnetsi/shipping-carriers/dpd": [
         "./src/carriers/dpd/index.ts"
       ],
-      "@webnet/shipping-carriers/expressone": [
+      "@webnetsi/shipping-carriers/expressone": [
         "./src/carriers/expressone/index.ts"
       ],
-      "@webnet/shipping-carriers/gls": [
+      "@webnetsi/shipping-carriers/gls": [
         "./src/carriers/gls/index.ts"
       ],
-      "@webnet/shipping-carriers/checkout": [
+      "@webnetsi/shipping-carriers/checkout": [
         "./src/checkout/index.ts"
       ],
-      "@webnet/shipping-carriers/checkout/client": [
+      "@webnetsi/shipping-carriers/checkout/client": [
         "./src/checkout/client.tsx"
       ],
-      "@webnet/shipping-carriers/payload": [
+      "@webnetsi/shipping-carriers/payload": [
         "./src/payload/index.ts"
       ]
     }

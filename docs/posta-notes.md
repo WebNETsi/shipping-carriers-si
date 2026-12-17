@@ -58,7 +58,7 @@ Sent as `ODKBN` with a UPN block of type 99, paid to your IBAN (`codIban`) with 
 Consequences:
 
 - Sending each order in its own submission (what the Payload plugin does) means orders never merge by accident.
-- To ship one order as several parcels on purpose, use the Pošta client directly: `createShipment(cfg, [a, b, c])` from `@webnet/shipping-carriers/posta`, with identical addressees. (The common carrier interface sends one parcel per Pošta shipment.)
+- To ship one order as several parcels on purpose, use the Pošta client directly: `createShipment(cfg, [a, b, c])` from `@webnetsi/shipping-carriers/posta`, with identical addressees. (The common carrier interface sends one parcel per Pošta shipment.)
 
 ## Labels
 

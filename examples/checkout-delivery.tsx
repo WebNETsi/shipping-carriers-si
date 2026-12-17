@@ -5,7 +5,7 @@
  */
 'use client'
 import { useState } from 'react'
-import { DeliveryOptions, type DeliverySelection } from '@webnet/shipping-carriers/checkout/client'
+import { DeliveryOptions, type DeliverySelection } from '@webnetsi/shipping-carriers/checkout/client'
 import 'leaflet/dist/leaflet.css'
 
 export function Delivery(props: { cart: { weightGrams: number; value: number }; address: { street: string; postalCode: string; city: string; country: string }; payment: 'card' | 'cod'; locale: string; onTotal: (deliveryTotal: number) => void }) {

@@ -2,11 +2,11 @@
  * A shop that ships with all four carriers. Credentials are entered on the
  * "Nastavitve dostave" screen in the admin (or in .env as a fallback).
  */
-import { shippingPlugin, type OrderShipment } from '@webnet/shipping-carriers/payload'
-import { posta } from '@webnet/shipping-carriers/posta'
-import { dpd } from '@webnet/shipping-carriers/dpd'
-import { expressOne } from '@webnet/shipping-carriers/expressone'
-import { gls } from '@webnet/shipping-carriers/gls'
+import { shippingPlugin, type OrderShipment } from '@webnetsi/shipping-carriers/payload'
+import { posta } from '@webnetsi/shipping-carriers/posta'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
+import { expressOne } from '@webnetsi/shipping-carriers/expressone'
+import { gls } from '@webnetsi/shipping-carriers/gls'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

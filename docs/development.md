@@ -21,14 +21,15 @@ dist/              COMMITTED — see below
 
 ## Why `dist/` is in git
 
-Projects install this package from a git tag, and pnpm does not run a dependency's build scripts. So the built files are committed. `npm run release:check` fails when `dist/` does not match the sources.
+Projects install this package from the npm registry (`@webnetsi/shipping-carriers`). Installing from a git tag is kept working as a fallback, and pnpm does not run a dependency's build scripts, so the built files are committed too. `npm run release:check` fails when `dist/` does not match the sources.
 
 ## Releasing
 
 1. Update `version` in `package.json` and `CHANGELOG.md`.
 2. `npm run check` (rebuilds `dist/`).
 3. Commit everything including `dist/`, tag `vX.Y.Z`, push with tags.
-4. In each project: change the tag in `package.json`, `pnpm install`; when the panel or fields changed, `payload generate:importmap` and a migration.
+4. `npm publish` (needs `npm login` as a member of the `webnetsi` scope; it runs `npm run check` first).
+5. In each project: `pnpm update @webnetsi/shipping-carriers`; when the panel or fields changed, `payload generate:importmap` and a migration.
 
 ## Tests
 

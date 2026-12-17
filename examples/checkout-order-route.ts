@@ -4,8 +4,8 @@
  */
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { ShippingValidationError } from '@webnet/shipping-carriers'
-import { shippingCheckout } from '@webnet/shipping-carriers/payload'
+import { ShippingValidationError } from '@webnetsi/shipping-carriers'
+import { shippingCheckout } from '@webnetsi/shipping-carriers/payload'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare function loadCart(req: Request): Promise<{ items: any[]; weightGrams: number; value: number; coupon?: { freeShipping?: boolean } }>

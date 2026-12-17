@@ -402,7 +402,7 @@ declare const generalSettings: (saved: Doc) => {
 /** The e-mail tab laid over a brand from code. */
 declare function brandFromSettings(saved: Doc, base?: EmailBrand): EmailBrand;
 
-declare const PANEL_COMPONENT = "@webnet/shipping-carriers/payload/client#ShippingPanel";
+declare const PANEL_COMPONENT = "@webnetsi/shipping-carriers/payload/client#ShippingPanel";
 type L = string | {
     sl: string;
     en: string;

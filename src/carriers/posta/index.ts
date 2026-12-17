@@ -9,7 +9,7 @@ import { createShipment, refreshShipment, type ShipmentResult } from './workflow
 /**
  * Pošta Slovenije — eSpremnica.Provider WebApi (REST).
  *
- *   import { posta } from '@webnet/shipping-carriers/posta'
+ *   import { posta } from '@webnetsi/shipping-carriers/posta'
  *   const client = posta().connect(settingsFromEnv(posta()))
  *
  * Service ids are Pošta's parcel type ids as strings: '138' Mini, '133' Midi,

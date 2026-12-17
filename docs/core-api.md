@@ -3,11 +3,11 @@
 Everything here works without Payload.
 
 ```ts
-import { settingsFromEnv, convertLabel, buildTrackingEmail, ShippingError } from '@webnet/shipping-carriers'
-import { posta } from '@webnet/shipping-carriers/posta'
-import { dpd } from '@webnet/shipping-carriers/dpd'
-import { expressOne } from '@webnet/shipping-carriers/expressone'
-import { gls } from '@webnet/shipping-carriers/gls'
+import { settingsFromEnv, convertLabel, buildTrackingEmail, ShippingError } from '@webnetsi/shipping-carriers'
+import { posta } from '@webnetsi/shipping-carriers/posta'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
+import { expressOne } from '@webnetsi/shipping-carriers/expressone'
+import { gls } from '@webnetsi/shipping-carriers/gls'
 ```
 
 ## The carrier interface
@@ -119,16 +119,16 @@ const mail = buildTrackingEmail({
 
 ## Checkout
 
-`@webnet/shipping-carriers/checkout` holds the price engine (`quoteOptions`, `verifySelection`, `normaliseRates`), pickup-point helpers (`nearestPoints`, `searchPoints`, `distanceKm`, `d96ToWgs84`) and the Slovenian address search (`geocodeGurs`, `parseAddressQuery`). All plain functions; see [checkout.md](checkout.md#without-payload).
+`@webnetsi/shipping-carriers/checkout` holds the price engine (`quoteOptions`, `verifySelection`, `normaliseRates`), pickup-point helpers (`nearestPoints`, `searchPoints`, `distanceKm`, `d96ToWgs84`) and the Slovenian address search (`geocodeGurs`, `parseAddressQuery`). All plain functions; see [checkout.md](checkout.md#without-payload).
 
 ## Carrier-specific exports
 
 Each carrier module also exports its lower-level pieces for cases the common interface does not cover:
 
-- `@webnet/shipping-carriers/posta` — the complete eSpremnica client: `createConfig`, `configFromEnv`, `createShipment` (several records, VEČ KOS), `refreshShipment`, `cancelShipment`, `getStatus`, `getDocument`, `getPopis`, `deleteParcel`, `buildRecord`, `validateShipment`, `PARCEL_TYPES`, `OPTIONAL_SERVICES`, `trackingUrl`.
-- `@webnet/shipping-carriers/dpd` — `createDpdConfig`, `dpdCall(cfg, method, route, params)`, `dpdImportParams`, `DPD_SERVICES`, `DPD_OPTIONS`.
-- `@webnet/shipping-carriers/gls` — `createGlsConfig`, `glsCall(cfg, method, body)`, `glsParcel`, `glsServiceList`, `glsPointsFromJson`, `GLS_SERVICES`, `GLS_OPTIONS`.
-- `@webnet/shipping-carriers/expressone` — `createExpressOneConfig`, `expressOneCall(cfg, method, route, { query, body })`, `expressOneCreateBody`, `EXPRESSONE_SERVICES`, `EXPRESSONE_OPTIONS`.
+- `@webnetsi/shipping-carriers/posta` — the complete eSpremnica client: `createConfig`, `configFromEnv`, `createShipment` (several records, VEČ KOS), `refreshShipment`, `cancelShipment`, `getStatus`, `getDocument`, `getPopis`, `deleteParcel`, `buildRecord`, `validateShipment`, `PARCEL_TYPES`, `OPTIONAL_SERVICES`, `trackingUrl`.
+- `@webnetsi/shipping-carriers/dpd` — `createDpdConfig`, `dpdCall(cfg, method, route, params)`, `dpdImportParams`, `DPD_SERVICES`, `DPD_OPTIONS`.
+- `@webnetsi/shipping-carriers/gls` — `createGlsConfig`, `glsCall(cfg, method, body)`, `glsParcel`, `glsServiceList`, `glsPointsFromJson`, `GLS_SERVICES`, `GLS_OPTIONS`.
+- `@webnetsi/shipping-carriers/expressone` — `createExpressOneConfig`, `expressOneCall(cfg, method, route, { query, body })`, `expressOneCreateBody`, `EXPRESSONE_SERVICES`, `EXPRESSONE_OPTIONS`.
 
 ## CLI
 

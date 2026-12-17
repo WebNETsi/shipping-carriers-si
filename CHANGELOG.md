@@ -2,6 +2,7 @@
 
 ## 0.1.3 — 2026-12-17
 
+- **Renamed to `@webnetsi/shipping-carriers`** and published on the npm registry (the `@webnet` scope belongs to someone else there). In a project: change the dependency and every import from `@webnet/shipping-carriers…` to `@webnetsi/shipping-carriers…`, then run `payload generate:importmap`. Nothing stored in the database contains the package name.
 - Carriers are switched on and off on the settings screen: a switch per carrier above the tabs. A carrier that is off has its tab hidden and is not offered on orders or at checkout; what was entered on its tab is kept. The switch is the existing `<carrier>.enabled` field, so there is no schema change.
 - New option `settings.enabledByDefault: ['posta']`: list every carrier in `carriers` and say which start switched on; the rest stay off until someone switches them on.
 - After upgrading: `payload generate:importmap` (one new admin component).
@@ -54,5 +55,5 @@ First version. Successor of `@webnet/posta-slovenije` 1.1.0, restructured around
 - `postaPlugin` → `shippingPlugin` with `carriers: [posta()]`; `PostaPanel` → `ShippingPanel`; `postaPanelField` / `postaFields` → `shippingPanelField` / `shippingFields`.
 - `mapOrder`: `addressee.post` → `addressee.city`.
 - The order's group field is `shipping` by default (was `posta`), with `carrier`, `ref`, `service`, `options` in place of `guid`, `parcelType`, `services`. Shipments stored in the old shape are still read; set `fields: { group: 'posta' }` to keep the old field name.
-- Core functions of the Pošta client are exported from `@webnet/shipping-carriers/posta` under the same names.
+- Core functions of the Pošta client are exported from `@webnetsi/shipping-carriers/posta` under the same names.
 - CLI: `posta-slovenije check | test` → `shipping-carriers check | posta-test`.

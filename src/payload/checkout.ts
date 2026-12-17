@@ -244,7 +244,7 @@ const toPoint = (d: Doc): PickupPoint => ({
 })
 
 export function createCheckout(o: ResolvedOptions, payload: Payload): ShippingCheckout {
-  if (!o.checkout) throw new Error('@webnet/shipping-carriers: checkout is switched off (checkout: false).')
+  if (!o.checkout) throw new Error('@webnetsi/shipping-carriers: checkout is switched off (checkout: false).')
   const ck = o.checkout
   const pointsCache = new Map<string, { at: number; points: PickupPoint[] }>()
   const geoCache = new Map<string, { at: number; results: GeocodedAddress[] }>()
@@ -438,7 +438,7 @@ export function shippingCheckout(payload: Payload): ShippingCheckout {
   const hit = instances.get(payload)
   if (hit) return hit
   const o = (payload.config as any)?.custom?.[CUSTOM_KEY] as ResolvedOptions | undefined
-  if (!o) throw new Error('@webnet/shipping-carriers: shippingPlugin is not in this Payload config.')
+  if (!o) throw new Error('@webnetsi/shipping-carriers: shippingPlugin is not in this Payload config.')
   const made = createCheckout(o, payload)
   instances.set(payload, made)
   return made

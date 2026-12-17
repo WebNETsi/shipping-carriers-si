@@ -1,11 +1,11 @@
 # The Payload plugin
 
 ```ts
-import { shippingPlugin } from '@webnet/shipping-carriers/payload'
-import { posta } from '@webnet/shipping-carriers/posta'
-import { dpd } from '@webnet/shipping-carriers/dpd'
-import { expressOne } from '@webnet/shipping-carriers/expressone'
-import { gls } from '@webnet/shipping-carriers/gls'
+import { shippingPlugin } from '@webnetsi/shipping-carriers/payload'
+import { posta } from '@webnetsi/shipping-carriers/posta'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
+import { expressOne } from '@webnetsi/shipping-carriers/expressone'
+import { gls } from '@webnetsi/shipping-carriers/gls'
 
 plugins: [shippingPlugin({ carriers: [posta(), dpd(), expressOne(), gls()], mapOrder })]
 ```
@@ -79,7 +79,7 @@ Texts are Slovenian or English, following the admin language.
 ### Placing it yourself
 
 ```ts
-import { shippingPanelField } from '@webnet/shipping-carriers/payload'
+import { shippingPanelField } from '@webnetsi/shipping-carriers/payload'
 
 shippingPlugin({ panel: false, … })
 // in the collection:

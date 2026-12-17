@@ -16,17 +16,17 @@ export const shippingPlugin =
   (options: ShippingPluginOptions): Plugin =>
   (incoming: Config): Config => {
     if (options.disabled) return incoming
-    if (typeof options?.mapOrder !== 'function') throw new Error('@webnet/shipping-carriers: shippingPlugin needs a mapOrder function.')
-    if (!Array.isArray(options.carriers) || !options.carriers.length) throw new Error('@webnet/shipping-carriers: shippingPlugin needs at least one carrier, e.g. carriers: [posta()].')
+    if (typeof options?.mapOrder !== 'function') throw new Error('@webnetsi/shipping-carriers: shippingPlugin needs a mapOrder function.')
+    if (!Array.isArray(options.carriers) || !options.carriers.length) throw new Error('@webnetsi/shipping-carriers: shippingPlugin needs at least one carrier, e.g. carriers: [posta()].')
     const ids = options.carriers.map((c) => c.id)
-    if (new Set(ids).size !== ids.length) throw new Error(`@webnet/shipping-carriers: each carrier may be listed once (got ${ids.join(', ')}).`)
+    if (new Set(ids).size !== ids.length) throw new Error(`@webnetsi/shipping-carriers: each carrier may be listed once (got ${ids.join(', ')}).`)
     const o = resolveOptions(options)
     const collections = incoming.collections ?? []
     if (!collections.some((c) => c.slug === o.collection)) {
-      throw new Error(`@webnet/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`)
+      throw new Error(`@webnetsi/shipping-carriers: collection "${o.collection}" not found. Set the "collection" option to your orders collection.`)
     }
     if (o.settings && (incoming.globals ?? []).some((g) => g.slug === o.settings!.slug)) {
-      throw new Error(`@webnet/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`)
+      throw new Error(`@webnetsi/shipping-carriers: a global with the slug "${o.settings.slug}" already exists. Set settings.slug to another name.`)
     }
 
     /** The settings hold credentials: same gate as the endpoints, without a per-order condition. */
@@ -37,7 +37,7 @@ export const shippingPlugin =
     }
 
     if (o.checkout && collections.some((c) => c.slug === o.checkout!.pointsSlug)) {
-      throw new Error(`@webnet/shipping-carriers: a collection with the slug "${o.checkout.pointsSlug}" already exists. Set checkout.pointsSlug to another name.`)
+      throw new Error(`@webnetsi/shipping-carriers: a collection with the slug "${o.checkout.pointsSlug}" already exists. Set checkout.pointsSlug to another name.`)
     }
 
     return {

@@ -4,8 +4,8 @@
  * DPD has no test environment — this creates a REAL parcel. Cancel it afterwards.
  */
 import { writeFile } from 'node:fs/promises'
-import { convertLabel, settingsFromEnv, ShippingValidationError } from '@webnet/shipping-carriers'
-import { dpd } from '@webnet/shipping-carriers/dpd'
+import { convertLabel, settingsFromEnv, ShippingValidationError } from '@webnetsi/shipping-carriers'
+import { dpd } from '@webnetsi/shipping-carriers/dpd'
 
 const carrier = dpd()
 const settings = settingsFromEnv(carrier)
