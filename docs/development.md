@@ -28,7 +28,7 @@ Projects install this package from the npm registry (`@webnetsi/shipping-carrier
 1. Update `version` in `package.json` and `CHANGELOG.md`.
 2. `npm run check` (rebuilds `dist/`).
 3. Commit everything including `dist/`, tag `vX.Y.Z`, push with tags.
-4. `npm publish` (needs `npm login` as a member of the `webnetsi` scope; it runs `npm run check` first).
+4. `npm publish` (needs `npm login` as a member of the `webnetsi` scope). It uploads the committed `dist/` as it is, so step 2 must have been run.
 5. In each project: `pnpm update @webnetsi/shipping-carriers`; when the panel or fields changed, `payload generate:importmap` and a migration.
 
 ## Tests
