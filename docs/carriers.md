@@ -115,7 +115,7 @@ EXPRESSONE_API_KEY=… npx shipping-carriers expressone-test
 
 It verifies the key, counts the pickup points, then creates a shipment, fetches its label with `skipimport` — which, per the documentation, returns the label *without* committing — and cancels the uncommitted shipment. An uncommitted shipment is never collected. The label is saved to `./expressone-test/`. If the cancel is refused, the command says so and prints the shipment id.
 
-**Confirmed on 17 December 2026** (connection check and the dry run above, against the live service): the address `https://api.expressone.si/` and the API key; the list of pickup points (815 that accept deliveries); creating a shipment; the label through `skipimport`; cancelling the uncommitted shipment. The label is **A6 landscape** (148 × 105 mm) — the A5, 2× A5 and 4× A4 layouts turn it a quarter so it fills the space.
+**Confirmed on 17 December 2026** (connection check and the dry run above, against the live service): the address `https://api.expressone.si/` and the API key; the list of pickup points (815 that accept deliveries); creating a shipment; the label through `skipimport`; cancelling the uncommitted shipment. Express One confirmed by e-mail the same day that the test shipment really was cancelled on their side, so the dry run leaves nothing behind and is safe to repeat. The label is **A6 landscape** (148 × 105 mm) — the A5, 2× A5 and 4× A4 layouts turn it a quarter so it fills the space.
 
 **Still to verify with the account:**
 
