@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-17
+
+Documentation only: [docs/first-install.md](docs/first-install.md) — a step-by-step first install and a test checklist to fill in per project. Publishing no longer runs the checks first (`dist/` is published as committed).
+
 ## 0.1.3 — 2026-12-17
 
 - **Renamed to `@webnetsi/shipping-carriers`** and published on the npm registry (the `@webnet` scope belongs to someone else there). In a project: change the dependency and every import from `@webnet/shipping-carriers…` to `@webnetsi/shipping-carriers…`, then run `payload generate:importmap`. Nothing stored in the database contains the package name.

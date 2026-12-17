@@ -110,6 +110,7 @@ Full reference: [docs/core-api.md](docs/core-api.md).
 
 ## Documentation
 
+- [First install and test checklist](docs/first-install.md) — adding the package to a new project step by step, and what to test before going live
 - [Payload plugin](docs/payload-plugin.md) — options, `mapOrder`, fields, endpoints, the panel and its styling, the tracking e-mail, hooks
 - [Checkout](docs/checkout.md) — delivery options and prices, price lists, pickup points, address search, storefront components, the order-time check
 - [Settings screen](docs/settings.md) — what is on it, who can open it, how it combines with environment variables
