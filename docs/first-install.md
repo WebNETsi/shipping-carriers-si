@@ -63,7 +63,16 @@ In the admin, open **Nastavitve dostave** (Shipping settings):
 
 Values can also come from environment variables ([.env.example](../.env.example)); a field on the screen wins over its variable. See [settings.md](settings.md).
 
-## 5. Check the connection
+## 5. Decide where delivery prices come from
+
+There are two ways, and a project uses one of them:
+
+- **The package's checkout (default).** Each carrier's tab on the settings screen has price lists for delivery to the door and to a pickup point: country zones, weight brackets, free delivery over an amount, a cash-on-delivery surcharge. The customer picks a carrier and delivery type in the basket and the server recalculates the price when the order is placed. See [checkout.md](checkout.md).
+- **The project's own pricing.** Set `checkout: false` in the plugin options. The price lists, the pickup-point collection and the public checkout endpoints are then not added; the package only creates shipments, labels and the tracking e-mail, and the project keeps charging delivery its own way. This suits a shop that already has delivery pricing and one price per order regardless of carrier.
+
+Switching later from the second to the first is work on the project's basket and order code, not a setting.
+
+## 6. Check the connection
 
 ```bash
 npx shipping-carriers check --carrier=posta
