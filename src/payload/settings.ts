@@ -1,0 +1,271 @@
+import type { Field, GlobalConfig, PayloadRequest } from 'payload'
+import { mergeSettings, settingsFromEnv, type Carrier, type CarrierClient, type CarrierSettings, type EmailBrand, type LabelFormat, type SettingField } from '../index'
+import { labelFormat } from '../labels'
+import { decryptSecret, encryptionSecret, isEncrypted, RAW_CONTEXT, secretHooks, SECRET_MASK } from './secrets'
+import { ratesFields } from './checkout'
+import type { Doc, ResolvedOptions } from './types'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/**
+ * The settings screen: one Payload global with a tab per carrier, a general
+ * tab (default carrier, label format, sender address) and an e-mail tab
+ * (branding). It is read on every request, so a change applies at once — no
+ * rebuild, no restart. Empty fields fall back to the environment variables.
+ *
+ * Choice fields are plain text with a list of allowed values, not selects: a
+ * select is a Postgres enum, and every new option would need a migration.
+ */
+
+const allowed = (f: SettingField) => (f.options ?? []).map((o) => o.value)
+
+function settingToField(f: SettingField, slug: string, group: string): Field {
+  const description = (l: 'sl' | 'en') =>
+    [
+      f.help?.[l],
+      f.type === 'secret' ? (l === 'sl' ? 'Shranjeno šifrirano in se ne prikaže več. Za zamenjavo vpišite novo vrednost; za odstranitev polje izpraznite.' : 'Stored encrypted and never shown again. Type a new value to replace it; empty the field to remove it.') : '',
+      f.options?.length ? `${l === 'sl' ? 'Dovoljene vrednosti' : 'Allowed values'}: ${f.options.map((o) => `${o.value} = ${o.label}`).join(' · ')}` : '',
+      f.env ? `${l === 'sl' ? 'Prazno = spremenljivka okolja' : 'Empty = environment variable'} ${f.env}${f.default !== undefined && f.default !== '' ? ` (${l === 'sl' ? 'privzeto' : 'default'} ${f.default})` : ''}` : '',
+    ]
+      .filter(Boolean)
+      .join(' — ')
+  const admin = { description: { sl: description('sl'), en: description('en') } }
+  if (f.type === 'number') return { name: f.name, type: 'number', label: f.label, admin }
+  if (f.type === 'checkbox') return { name: f.name, type: 'checkbox', label: f.label, admin }
+  return {
+    name: f.name,
+    type: 'text',
+    label: f.label,
+    admin: { ...admin, ...(f.type === 'secret' ? { autoComplete: 'off' } : {}) },
+    ...(f.type === 'secret' ? { hooks: secretHooks(slug, group, f.name) } : {}),
+    ...(f.options?.length
+      ? { validate: (v: unknown) => v == null || v === '' || allowed(f).includes(String(v)) || `Dovoljene vrednosti / allowed values: ${allowed(f).join(', ')}` }
+      : {}),
+  } as Field
+}
+
+const text = (name: string, sl: string, en: string, descSl?: string, descEn?: string): Field => ({
+  name,
+  type: 'text',
+  label: { sl, en },
+  ...(descSl ? { admin: { description: { sl: descSl, en: descEn ?? descSl } } } : {}),
+})
+
+export function settingsGlobal(o: ResolvedOptions, access: (args: { req: PayloadRequest }) => boolean | Promise<boolean>): GlobalConfig {
+  const ids = o.carriers.map((c) => c.id)
+  return {
+    slug: o.settings!.slug,
+    label: { sl: 'Nastavitve dostave', en: 'Shipping settings' },
+    admin: { ...(o.settings!.group ? { group: o.settings!.group } : {}) },
+    access: { read: access as any, update: access as any },
+    fields: [
+      {
+        type: 'tabs',
+        tabs: [
+          {
+            name: 'general',
+            label: { sl: 'Splošno', en: 'General' },
+            fields: [
+              {
+                name: 'defaultCarrier',
+                type: 'text',
+                label: { sl: 'Privzeti prevoznik', en: 'Default carrier' },
+                admin: { description: { sl: `Dovoljene vrednosti: ${ids.join(', ')}. Prazno = prvi nastavljeni.`, en: `Allowed values: ${ids.join(', ')}. Empty = the first configured one.` } },
+                validate: (v: unknown) => v == null || v === '' || ids.includes(String(v)) || `Dovoljene vrednosti / allowed values: ${ids.join(', ')}`,
+              } as Field,
+              {
+                type: 'row',
+                fields: [
+                  {
+                    name: 'labelFormat',
+                    type: 'text',
+                    label: { sl: 'Format nalepke', en: 'Label format' },
+                    admin: { width: '50%', description: { sl: 'a5 (nalepke na pol A4, privzeto), a6 ali a4 (štiri na list).', en: 'a5 (half-A4 stickers, default), a6 or a4 (four per sheet).' } },
+                    validate: (v: unknown) => v == null || v === '' || ['a5', 'a6', 'a4'].includes(String(v)) || 'a5, a6, a4',
+                  } as Field,
+                  { name: 'labelMarginMm', type: 'number', label: { sl: 'Rob okoli nalepke (mm)', en: 'Margin around the label (mm)' }, admin: { width: '50%', description: { sl: 'Privzeto 3.', en: 'Default 3.' } } },
+                ],
+              },
+              {
+                name: 'sender',
+                type: 'group',
+                label: { sl: 'Naslov pošiljatelja (za naročilo prevzema)', en: 'Sender address (for pickup orders)' },
+                fields: [
+                  { type: 'row', fields: [text('name', 'Naziv', 'Name'), text('contact', 'Kontaktna oseba', 'Contact person')] },
+                  { type: 'row', fields: [text('street', 'Ulica in hišna številka', 'Street and number'), text('postalCode', 'Poštna številka', 'Postal code'), text('city', 'Kraj', 'City')] },
+                  text('phone', 'Telefon', 'Phone'),
+                ],
+              },
+            ],
+          },
+          ...o.carriers.map((c) => ({
+            name: c.id,
+            label: c.name,
+            fields: [
+              { name: 'enabled', type: 'checkbox', defaultValue: true, label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } } as Field,
+              ...c.settings.map((f) => settingToField(f, o.settings!.slug, c.id)),
+              ...(o.checkout ? ratesFields(c) : []),
+            ],
+          })),
+          {
+            name: 'email',
+            label: { sl: 'E-pošta', en: 'E-mail' },
+            description: { sl: 'Videz e-pošte s številko za sledenje. Prazna polja uporabijo vrednosti iz kode.', en: 'Look of the tracking e-mail. Empty fields use the values from code.' },
+            fields: [
+              { type: 'row', fields: [text('brandName', 'Ime trgovine', 'Shop name'), text('siteUrl', 'Naslov trgovine (URL)', 'Shop URL')] },
+              {
+                type: 'row',
+                fields: [
+                  text('logoUrl', 'Logotip (URL)', 'Logo (URL)', 'Polni naslov slike PNG ali JPG.', 'Absolute URL of a PNG or JPG.'),
+                  { name: 'logoWidth', type: 'number', label: { sl: 'Širina logotipa (px)', en: 'Logo width (px)' } },
+                ],
+              },
+              { type: 'row', fields: [text('supportEmail', 'E-pošta za vprašanja', 'Support e-mail'), text('fontFamily', 'Pisava (CSS)', 'Font (CSS)')] },
+              {
+                type: 'row',
+                fields: [
+                  text('primaryColor', 'Glavna barva', 'Primary colour', 'Gumb in značka, npr. #e30613.', 'Button and badge, e.g. #e30613.'),
+                  text('onPrimaryColor', 'Besedilo na glavni barvi', 'Text on primary'),
+                  text('headerColor', 'Ozadje glave', 'Header background'),
+                  text('onHeaderColor', 'Besedilo v glavi', 'Header text'),
+                ],
+              },
+              {
+                type: 'row',
+                fields: [
+                  text('textColor', 'Barva besedila', 'Text colour'),
+                  text('mutedColor', 'Barva oznak', 'Muted colour'),
+                  text('backgroundColor', 'Ozadje strani', 'Page background'),
+                  text('cardColor', 'Ozadje kartice', 'Card background'),
+                  text('borderColor', 'Barva črt', 'Border colour'),
+                ],
+              },
+              { name: 'radius', type: 'number', label: { sl: 'Zaobljenost vogalov (px)', en: 'Corner radius (px)' } },
+              { name: 'footer', type: 'textarea', label: { sl: 'Noga (vsaka vrstica posebej)', en: 'Footer (one line each)' } },
+              { type: 'row', fields: [text('from', 'Pošiljatelj (From)', 'From'), text('replyTo', 'Odgovor na (Reply-To)', 'Reply-To'), text('bcc', 'Skrita kopija (Bcc)', 'Bcc')] },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/** The settings global's data, or {} when it is switched off / not saved yet. */
+export async function loadSettings(o: Pick<ResolvedOptions, 'settings'>, req: PayloadRequest): Promise<Doc> {
+  if (!o.settings) return {}
+  try {
+    // Not passed `req`: the context flag that unmasks the credentials must not stick to the caller's request.
+    return ((await req.payload.findGlobal({ slug: o.settings.slug as any, depth: 0, overrideAccess: true, context: { [RAW_CONTEXT]: true } })) as Doc) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+export type ResolvedCarrier = {
+  carrier: Carrier
+  settings: CarrierSettings
+  enabled: boolean
+  configured: boolean
+  client: CarrierClient | null
+  /** Set when a stored credential could not be decrypted (the encryption key changed) — it has to be entered again. */
+  problem?: string
+}
+
+/** Stored credentials of one carrier, decrypted. A value that cannot be decrypted is dropped and reported. */
+function decryptScreen(carrier: Carrier, screen: Doc, req: PayloadRequest): { values: Doc; problem?: string } {
+  const values = { ...screen }
+  let problem: string | undefined
+  for (const f of carrier.settings) {
+    if (f.type !== 'secret') continue
+    const v = values[f.name]
+    if (v === SECRET_MASK) delete values[f.name]
+    else if (isEncrypted(v)) {
+      try {
+        values[f.name] = decryptSecret(v, encryptionSecret(req.payload))
+      } catch {
+        delete values[f.name]
+        problem = `${carrier.name}: ${f.label.sl} — shranjene vrednosti ni mogoče odšifrirati (šifrirni ključ se je spremenil). Vpišite jo znova v Nastavitve dostave.`
+      }
+    }
+  }
+  return { values, problem }
+}
+
+/** Environment → settings screen → `carrierSettings` from code, for every carrier. */
+export async function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'carrierSettings'>, req: PayloadRequest, saved: Doc): Promise<ResolvedCarrier[]> {
+  const out: ResolvedCarrier[] = []
+  for (const carrier of o.carriers) {
+    const screen = (saved?.[carrier.id] ?? {}) as Doc
+    const { values, problem } = decryptScreen(carrier, screen, req)
+    const { enabled: enabledFlag, ...fromScreen } = values
+    let settings = mergeSettings(settingsFromEnv(carrier), fromScreen)
+    settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }))
+    const enabled = enabledFlag !== false
+    const configured = carrier.isConfigured(settings)
+    let client: CarrierClient | null = null
+    if (enabled && configured) {
+      try {
+        client = carrier.connect(settings)
+      } catch {
+        client = null
+      }
+    }
+    out.push({ carrier, settings, enabled, configured: configured && client !== null, client, ...(problem ? { problem } : {}) })
+  }
+  return out
+}
+
+export const generalSettings = (saved: Doc): { defaultCarrier?: string; labelFormat: LabelFormat; labelMarginMm: number; sender: Doc | null } => {
+  const g = (saved?.general ?? {}) as Doc
+  const margin = Number(g.labelMarginMm)
+  const s = g.sender ?? {}
+  return {
+    defaultCarrier: g.defaultCarrier || undefined,
+    labelFormat: labelFormat(g.labelFormat, labelFormat(process.env.SHIPPING_LABEL_FORMAT, 'a5')),
+    labelMarginMm: g.labelMarginMm == null || Number.isNaN(margin) ? 3 : margin,
+    sender: s.name && s.street && s.postalCode && s.city ? s : null,
+  }
+}
+
+/** The e-mail tab laid over a brand from code. */
+export function brandFromSettings(saved: Doc, base?: EmailBrand): EmailBrand {
+  const e = (saved?.email ?? {}) as Doc
+  const pick = (v: unknown) => (v === null || v === undefined || v === '' ? undefined : (v as any))
+  const colors = {
+    ...(base?.colors ?? {}),
+    ...Object.fromEntries(
+      Object.entries({
+        primary: pick(e.primaryColor),
+        onPrimary: pick(e.onPrimaryColor),
+        header: pick(e.headerColor),
+        onHeader: pick(e.onHeaderColor),
+        text: pick(e.textColor),
+        muted: pick(e.mutedColor),
+        background: pick(e.backgroundColor),
+        card: pick(e.cardColor),
+        border: pick(e.borderColor),
+      }).filter(([, v]) => v !== undefined),
+    ),
+  }
+  return {
+    ...(base ?? { name: '' }),
+    name: pick(e.brandName) ?? base?.name ?? '',
+    logoUrl: pick(e.logoUrl) ?? base?.logoUrl,
+    logoWidth: pick(e.logoWidth) ?? base?.logoWidth,
+    url: pick(e.siteUrl) ?? base?.url,
+    supportEmail: pick(e.supportEmail) ?? base?.supportEmail,
+    fontFamily: pick(e.fontFamily) ?? base?.fontFamily,
+    radius: pick(e.radius) ?? base?.radius,
+    footer: pick(e.footer) ?? base?.footer,
+    colors,
+  }
+}
+
+export const mailHeaders = (saved: Doc, opts?: { from?: string; replyTo?: string; bcc?: string | string[] }) => {
+  const e = (saved?.email ?? {}) as Doc
+  const from = e.from || opts?.from
+  const replyTo = e.replyTo || opts?.replyTo
+  const bcc = e.bcc || opts?.bcc
+  return { ...(from ? { from } : {}), ...(replyTo ? { replyTo } : {}), ...(bcc ? { bcc } : {}) }
+}

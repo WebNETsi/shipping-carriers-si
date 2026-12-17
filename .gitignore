@@ -1,0 +1,11 @@
+node_modules
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+posta-test*/
+.DS_Store
+coverage
+.idea
+shipping-labels/
+expressone-test/

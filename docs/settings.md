@@ -1,0 +1,84 @@
+# The settings screen
+
+The plugin adds a Payload **global** — *Nastavitve dostave* / *Shipping settings*, slug `shipping-settings` — where everything that used to live in `.env` is entered by the shop's administrator. The endpoints read it on every request, so a change takes effect on the next click: no rebuild, no restart.
+
+## What is on it
+
+| Tab | Fields |
+|---|---|
+| **Splošno** (General) | Default carrier · label format (a5 / a6 / a4) · margin around the label · sender address (used when ordering a courier pickup) |
+| **One tab per carrier** | "Use this carrier" switch + that carrier's settings — see [carriers.md](carriers.md) — and its checkout price lists (door, pickup point) — see [checkout.md](checkout.md) |
+| **E-pošta** (E-mail) | Brand name, shop URL, logo URL and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC |
+
+The tabs are built from the `carriers` you pass to the plugin: a project with only `posta()` has only the Pošta tab.
+
+Choices (environment, label format, default carrier, …) are plain text fields with the allowed values listed under them and checked on save. That is deliberate: Payload turns a select field into a Postgres enum, and adding a carrier later would then need an enum migration.
+
+## Order of precedence
+
+For every single setting, the first that has a value wins:
+
+1. `carrierSettings` in the plugin options (code — for multi-tenant projects)
+2. the settings screen
+3. the environment variable (names in [.env.example](../.env.example))
+4. the carrier's default
+
+So an existing project keeps working from `.env`, and each field entered on the screen takes over from its variable. An **empty field means "use the variable"** — to stop using a carrier, untick its switch rather than emptying the fields.
+
+A carrier is offered on the order screen when its switch is on and its required settings are present from any of the sources.
+
+E-mail branding works the same way: values on the screen are laid over `email.brand` from code.
+
+## Who can open it
+
+The global holds carrier settings, so both reading and changing it are restricted:
+
+- with `settings: { access }` — whoever that function allows;
+- otherwise with the plugin's `access` option — the same people who may use the shipping endpoints;
+- otherwise whoever passes the orders collection's `update` access **without a per-document condition** (a rule such as "customers may update their own orders" does not open the settings).
+
+Anonymous requests are always refused. This covers the admin, the REST API and GraphQL alike.
+
+## How credentials are stored
+
+Passwords and API keys (Pošta password, DPD password, Express One API key) are **encrypted before they reach the database** and are **never sent back to the browser**.
+
+- **Encryption:** AES-256-GCM, a fresh random IV per value. The stored value looks like `enc:v1:…`.
+- **The key** is derived from `SHIPPING_ENCRYPTION_KEY` if you set it, otherwise from Payload's own secret (`PAYLOAD_SECRET`). It lives only in the server's environment, so a database dump, a backup or a read-only SQL leak does not reveal the credentials.
+- **On the screen** a saved credential shows as `••••••••`. Saving the form with the dots untouched keeps the stored value; typing a new value replaces it; emptying the field removes it (the environment variable, if any, is used again). The same mask is what the REST API and GraphQL return — the stored value is not readable through any API, even by an administrator.
+- **In use**, the plugin decrypts the value in memory for the call to the carrier, and nowhere else.
+
+What this does not protect against: someone who has both the database **and** the server's environment (or can run code on the server) can decrypt the values — that is unavoidable for anything the server must be able to use. User names, IBANs and contract ids are not treated as secrets and are stored as they are.
+
+### The key must stay the same
+
+If `PAYLOAD_SECRET` (or `SHIPPING_ENCRYPTION_KEY`) changes, stored credentials can no longer be decrypted. Nothing breaks silently: the carrier shows as not configured and the order panel says which credential has to be entered again.
+
+The same happens when a production database is copied to a staging site that has a different secret — which is usually what you want, since production credentials then do not work on staging.
+
+Set `SHIPPING_ENCRYPTION_KEY` when you want to be able to rotate `PAYLOAD_SECRET` without re-entering the carrier credentials.
+
+### Keeping secrets out of the database altogether
+
+Leave the credential fields empty and keep those values in `.env`; the rest of the screen (default carrier, label format, e-mail look) still works.
+
+## After adding the plugin
+
+The global is a new table (and the orders collection gets new columns), so run your usual schema step — `payload migrate:create` + `migrate`, or let `push` do it in development. Then `payload generate:types`.
+
+## Options
+
+```ts
+shippingPlugin({
+  settings: { slug: 'dostava', group: 'Trgovina', access: ({ req }) => req.user?.role === 'admin' },
+  // settings: false   → no screen; everything from env / carrierSettings
+})
+```
+
+## Reading the settings yourself
+
+```ts
+import { loadSettings, generalSettings, brandFromSettings, SETTINGS_SLUG } from '@webnet/shipping-carriers/payload'
+```
+
+`loadSettings(options, req)` returns the saved document (or `{}`), `generalSettings(doc)` the resolved general tab, `brandFromSettings(doc, base)` an `EmailBrand`.

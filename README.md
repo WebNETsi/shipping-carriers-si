@@ -1,0 +1,129 @@
+# @webnet/shipping-carriers
+
+Shipping carriers for Node and Payload CMS, behind one interface:
+
+| Carrier | Import | Service |
+|---|---|---|
+| Pošta Slovenije | `@webnet/shipping-carriers/posta` | eSpremnica REST |
+| DPD Slovenia / Croatia | `@webnet/shipping-carriers/dpd` | EasyShip web service |
+| Express One Slovenia | `@webnet/shipping-carriers/expressone` | Client API v1 |
+| GLS Slovenia / Croatia | `@webnet/shipping-carriers/gls` | MyGLS API |
+
+With each you can create a shipment, get the tracking number, print the label (A5 / A6 / 4× on A4) and cancel. Where the carrier supports it: order a courier pickup, fetch the daily handover list, list parcel shops.
+
+It also covers the **checkout**: delivery options with prices for a cart (per carrier, to the door or to a parcel locker), price lists by weight and country, free-delivery rules, a pickup-point picker with address search and an optional map, and a server-side check at order time — see [docs/checkout.md](docs/checkout.md).
+
+On top of the carriers sits a **Payload CMS plugin** (`@webnet/shipping-carriers/payload`):
+
+- a panel on the order screen — pick the carrier, create the shipment, print, e-mail the tracking number, cancel, order a pickup;
+- a **settings screen** (a Payload global) for carrier credentials, the default carrier, label format, sender address and e-mail branding — read on every request, so a change needs no rebuild or restart; passwords and API keys are stored encrypted and never shown again;
+- a brandable tracking e-mail in sl / en / de / hr / sr / mk;
+- checkout: public endpoints for delivery options and pickup points, price lists on the settings screen, and React components for the storefront (`@webnet/shipping-carriers/checkout/client`).
+
+A project loads only the carriers it imports.
+
+## Status of each carrier
+
+| | Built from | Checked against the live service |
+|---|---|---|
+| Pošta Slovenije | REST guide v1.4 + Pošta's answers; in production since November 2026 | Yes (as its predecessor package) |
+| DPD | EasyShip Webservice User Manual v2.2 (3 June 2026) | **No** — no credentials yet, and DPD has no test environment |
+| Express One | Public OpenAPI spec + Express One's documentation (17 December 2026) | **No** — key received, not yet run. No test environment; `expressone-test` is a dry run that dispatches nothing. |
+| GLS | MyGLS API documentation (ver. 25.12.11) + GLS's answers by e-mail (17 December 2026) | **No** — no credentials yet. GLS has a test environment (separate account, no COD). |
+
+For DPD, Express One and GLS the requests follow the documentation and are covered by tests against a fake service, but the first real call has not been made. See [docs/carriers.md](docs/carriers.md) for what to verify.
+
+## Install
+
+`dist/` is committed, so installing from git needs no build step. Pin a tag:
+
+```bash
+pnpm add "git+https://github.com/WebNETsi/shipping-carriers-si.git#v0.1.0"
+```
+
+## Quick start: Payload
+
+```ts
+// payload.config.ts
+import { shippingPlugin } from '@webnet/shipping-carriers/payload'
+import { posta } from '@webnet/shipping-carriers/posta'
+import { dpd } from '@webnet/shipping-carriers/dpd'
+
+export default buildConfig({
+  // …
+  plugins: [
+    shippingPlugin({
+      carriers: [posta(), dpd()],
+      collection: 'orders',
+      access: ({ req }) => req.user?.role === 'admin',
+      mapOrder: ({ order }) => ({
+        addressee: {
+          name: order.shippingAddress?.name,
+          street: order.shippingAddress?.street,          // with the house number
+          postalCode: order.shippingAddress?.postalCode,
+          city: order.shippingAddress?.city,
+          country: order.shippingAddress?.country ?? 'SI',
+          phone: order.shippingAddress?.phone,
+          email: order.email,
+        },
+        weightGrams: 2400,
+        codAmount: order.paymentMethod === 'cod' ? Number(order.total) : 0,
+      }),
+      email: { brand: { name: 'Moja trgovina' } },       // the rest can be set on the settings screen
+    }),
+  ],
+})
+```
+
+Then:
+
+```bash
+pnpm payload generate:importmap     # so the admin can load the panel
+pnpm payload generate:types
+# + your schema step: the plugin adds fields to the orders collection and a new global
+```
+
+Open **Nastavitve dostave** in the admin, enter the carrier credentials, and open an order. Full guide: [docs/payload-plugin.md](docs/payload-plugin.md).
+
+## Quick start: without Payload
+
+```ts
+import { settingsFromEnv } from '@webnet/shipping-carriers'
+import { dpd } from '@webnet/shipping-carriers/dpd'
+
+const carrier = dpd()
+const client = carrier.connect(settingsFromEnv(carrier))       // DPD_USER, DPD_PASS, …
+
+const shipment = await client.create({
+  service: 'D-B2C',
+  weightGrams: 2400,
+  options: [],
+  reference: 'Narocilo 1024',
+  addressee: { name: 'Janez Novak', street: 'Celovška cesta 492', postalCode: '1000', city: 'Ljubljana', country: 'SI', phone: '041 223 441' },
+})
+// shipment.trackingNumber, shipment.label (A6 PDF — DPD hands it out only once: keep it)
+```
+
+Full reference: [docs/core-api.md](docs/core-api.md).
+
+## Documentation
+
+- [Payload plugin](docs/payload-plugin.md) — options, `mapOrder`, fields, endpoints, the panel and its styling, the tracking e-mail, hooks
+- [Checkout](docs/checkout.md) — delivery options and prices, price lists, pickup points, address search, storefront components, the order-time check
+- [Settings screen](docs/settings.md) — what is on it, who can open it, how it combines with environment variables
+- [Carriers](docs/carriers.md) — what each carrier supports, its settings, its quirks, and what is still unverified
+- [Core API](docs/core-api.md) — the carrier interface, labels, the e-mail builder, errors, the CLI
+- [Pošta: how the service behaves](docs/posta-notes.md) and [Pošta: going live](docs/posta-going-live.md)
+- [Development](docs/development.md) — build, test, release, adding a carrier
+- [Changelog](CHANGELOG.md)
+
+Examples: [examples/payload-plugin.ts](examples/payload-plugin.ts), [examples/checkout-delivery.tsx](examples/checkout-delivery.tsx) + [examples/checkout-order-route.ts](examples/checkout-order-route.ts), [examples/core.ts](examples/core.ts).
+
+## What it does not do
+
+- **PHP / WordPress.** This is a Node package.
+- **Payment, cart and order logic.** The checkout part answers "which delivery options, at what price, to which pickup point"; the cart, the payment and creating the order stay in your shop.
+- **Pošta Slovenije paketomat delivery** — door delivery only for Pošta, for now. DPD, Express One and GLS deliver to lockers and parcel shops.
+- **ZPL labels** for thermal printers — PDF only.
+- **Customs forms.** Parcels outside the EU need more than this sends.
+- **Tracking events.** It builds the public tracking link and can ask DPD for the latest status; it does not poll or store delivery history.

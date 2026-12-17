@@ -1,0 +1,625 @@
+import { PDFDocument } from 'pdf-lib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { memoryLabelStore, ShippingError, type Carrier, type CarrierClient, type CarrierShipment } from '../src'
+import { posta } from '../src/carriers/posta/index'
+import { dpd } from '../src/carriers/dpd/index'
+import { expressOne } from '../src/carriers/expressone/index'
+import { hasField, PANEL_COMPONENT, shippingFields, shippingPlugin, type ShippingPluginOptions } from '../src/payload'
+import { decryptSecret, encryptSecret, isEncrypted, RAW_CONTEXT, SECRET_MASK, secretHooks } from '../src/payload/secrets'
+import { compressed, okStatus } from './posta-helpers'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+async function a6(pages = 1): Promise<Buffer> {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < pages; i++) {
+    const p = doc.addPage([292, 413])
+    for (let y = 0; y < 12; y++) p.drawText(`label ${i + 1} line ${y} — 0123456789 0123456789`, { x: 10, y: 380 - y * 20, size: 9 })
+  }
+  return Buffer.from(await doc.save())
+}
+
+/** A carrier that needs no network: records calls, answers from `impl`. */
+function fakeCarrier(id: string, over: Partial<Carrier['capabilities']> = {}, impl: Partial<CarrierClient> = {}) {
+  const calls: { method: string; args: any[] }[] = []
+  const rec = (method: string, ...args: any[]) => void calls.push({ method, args })
+  const client: CarrierClient = {
+    test: true,
+    services: () => [{ id: 'std', label: 'Standard', maxGrams: 30_000 }, { id: 'shop', label: 'Shop', pickupPoint: true, cod: false }],
+    options: () => [{ code: 'fast', label: 'Fast', services: ['std'] }],
+    suggestService: () => 'std',
+    validate: (r) => (r.weightGrams > 0 ? [] : ['Vpišite maso paketa (v gramih).']),
+    create: async (r, opts) => {
+      rec('create', r)
+      await opts?.onSubmitted?.('REF-1')
+      return { state: 'ok', ref: 'REF-1', parcels: [{ trackingNumber: 'TN1', trackingUrl: 'https://t/TN1' }], trackingNumber: 'TN1', trackingUrl: 'https://t/TN1' } as CarrierShipment
+    },
+    label: async (h) => (rec('label', h), a6()),
+    cancel: async (h) => rec('cancel', h),
+    check: async () => 'ok',
+    trackingUrl: (n) => `https://t/${n}`,
+    ...impl,
+  }
+  const carrier: Carrier = {
+    id,
+    name: id.toUpperCase(),
+    homeCountry: 'SI',
+    capabilities: { cod: true, declaredValue: true, multiParcel: true, manifest: false, pickup: false, refresh: false, storeLabel: false, pickupPoints: false, status: false, ...over },
+    settings: [
+      { name: 'key', type: 'secret', env: `${id.toUpperCase()}_KEY`, required: true, label: { sl: 'Ključ', en: 'Key' } },
+      { name: 'mode', type: 'select', default: 'a', label: { sl: 'Način', en: 'Mode' }, options: [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }] },
+    ],
+    isConfigured: (s) => Boolean(s.key),
+    connect: (s) => (rec('connect', s), client),
+  }
+  return { carrier, calls, client }
+}
+
+const mapOrder: ShippingPluginOptions['mapOrder'] = ({ order }) => ({
+  addressee: { name: order.name, street: 'Prešernova ulica 12', postalCode: '4000', city: 'Kranj', country: 'SI', phone: '041111222', email: order.email },
+  weightGrams: 2400,
+  codAmount: order.cod ? 59.9 : 0,
+  payOnDelivery: Boolean(order.cod),
+})
+
+const baseConfig = (fields: any[] = [{ name: 'name', type: 'text' }], access?: any) =>
+  ({ collections: [{ slug: 'orders', fields, ...(access ? { access } : {}) }, { slug: 'pages', fields: [] }], globals: [{ slug: 'site', fields: [] }] }) as any
+
+/** A tiny in-memory Payload: enough for the endpoints. */
+function harness(opts: Partial<ShippingPluginOptions> & { collectionAccess?: any; user?: any; matches?: boolean; global?: any; lang?: string }) {
+  const { collectionAccess, user, matches, global, lang, ...pluginOpts } = opts
+  const store = memoryLabelStore()
+  const config = shippingPlugin({ mapOrder, carriers: [], labelStore: store, ...pluginOpts } as ShippingPluginOptions)(baseConfig(undefined, collectionAccess)) as any
+  const orders = config.collections[0]
+  const db = new Map<number, any>([[7, { id: 7, name: 'Janez Novak', email: 'janez@example.com', cod: true }]])
+  const updates: any[] = []
+  const sent: any[] = []
+  const globalReads: any[] = []
+  const payload = {
+    secret: 'payload-secret-for-tests',
+    collections: { orders: { config: orders } },
+    sendEmail: async (m: any) => void sent.push(m),
+    findGlobal: async (args: any) => {
+      globalReads.push(args)
+      if (global === 'missing') throw new Error('not found')
+      return structuredClone(global ?? {})
+    },
+    findByID: async ({ id }: any) => {
+      const doc = db.get(Number(id))
+      if (!doc) throw new Error('not found')
+      return structuredClone(doc)
+    },
+    update: async ({ id, data, context }: any) => {
+      updates.push({ data, context })
+      const next = { ...db.get(Number(id)), ...data }
+      db.set(Number(id), next)
+      return structuredClone(next)
+    },
+    find: async ({ where }: any) => ({ docs: where?.and?.[0]?.id ? (matches ? [db.get(7)] : []) : [...db.values()] }),
+  }
+  const call = async (method: string, path: string, body?: unknown, query = '') => {
+    const ep = orders.endpoints.find((e: any) => e.method === method && e.path === path)
+    if (!ep) throw new Error(`no endpoint ${method} ${path}`)
+    const res: Response = await ep.handler({
+      user: user === undefined ? { id: 1 } : user,
+      payload,
+      routeParams: path.startsWith('/:id') ? { id: '7' } : {},
+      url: `http://localhost/api/orders/x${query}`,
+      i18n: { language: lang ?? 'sl' },
+      json: async () => body ?? {},
+    })
+    const type = res.headers.get('Content-Type') ?? ''
+    const out: any = type === 'application/pdf' ? Buffer.from(await res.arrayBuffer()) : type.startsWith('text/html') ? await res.text() : await res.json()
+    return { status: res.status, body: out, res }
+  }
+  return { config, orders, db, updates, sent, store, call, payload, globalReads }
+}
+
+const formBody = {
+  carrier: 'fake', service: 'std', weightGrams: 2400, parcels: 1, codAmount: 59.9, declaredValue: 0, options: ['fast', 'NOPE'], notifyEmail: true,
+  addressee: { name: 'Janez Novak', name2: '', street: 'Prešernova ulica 12', postalCode: '4000', city: 'Kranj', country: 'si', phone: '041111222', email: 'janez@example.com' },
+}
+const KEY = { fake: { key: 'k' } }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('shippingPlugin config', () => {
+  const f = fakeCarrier('fake')
+
+  it('adds the panel, fields, endpoints and the settings global', () => {
+    const out = shippingPlugin({ mapOrder, carriers: [f.carrier] })(baseConfig()) as any
+    const [orders, pages] = out.collections
+    expect(orders.fields.map((x: any) => x.name)).toEqual(['shippingPanel', 'name', 'trackingNumber', 'trackingUrl', 'shipping', 'delivery'])
+    expect(orders.fields[0].admin.components.Field).toBe(PANEL_COMPONENT)
+    expect(orders.endpoints.map((e: any) => `${e.method} ${e.path}`)).toEqual([
+      'get /:id/shipping', 'post /:id/shipping', 'post /:id/shipping/refresh', 'get /:id/shipping/label', 'post /:id/shipping/cancel',
+      'get /shipping/manifest', 'post /shipping/pickup', 'get /shipping/pickup-points',
+    ])
+    expect(pages.endpoints).toBeUndefined()
+    expect(out.globals.map((g: any) => g.slug)).toEqual(['site', 'shipping-settings'])
+  })
+
+  it('builds the settings screen from the carriers: a tab each, text fields instead of selects, env hints', () => {
+    const out = shippingPlugin({ mapOrder, carriers: [posta(), dpd(), expressOne()], settings: { slug: 'dostava', group: 'Trgovina' } })(baseConfig()) as any
+    const g = out.globals.find((x: any) => x.slug === 'dostava')
+    expect(g.admin.group).toBe('Trgovina')
+    const tabs = g.fields[0].tabs
+    expect(tabs.map((t: any) => t.name)).toEqual(['general', 'posta', 'dpd', 'expressone', 'email'])
+    const postaTab = tabs[1].fields
+    expect(postaTab.filter((x: any) => x.name).map((x: any) => x.name)).toEqual(['enabled', 'env', 'user', 'pass', 'komitentId', 'pogodbaId', 'podruznicaId', 'postaId', 'codCode', 'codIban', 'intlParcelType', 'apiUrl'])
+    const env = postaTab.find((x: any) => x.name === 'env')
+    expect(env.type).toBe('text')
+    expect(env.admin.description.sl).toContain('test = Test (tstePortal)')
+    expect(env.admin.description.sl).toContain('POSTA_ENV')
+    expect(env.validate('production')).toBe(true)
+    expect(env.validate('')).toBe(true)
+    expect(env.validate('live')).toMatch(/test, production/)
+    expect(postaTab.find((x: any) => x.name === 'komitentId').type).toBe('number')
+    const all = JSON.stringify(g.fields)
+    expect(all).not.toContain('"type":"select"')
+    const general = tabs[0].fields
+    expect(general[0].validate('dpd')).toBe(true)
+    expect(general[0].validate('gls')).toMatch(/posta, dpd, expressone/)
+    expect(tabs[4].fields.flatMap((x: any) => x.fields ?? [x]).map((x: any) => x.name)).toEqual(expect.arrayContaining(['brandName', 'logoUrl', 'primaryColor', 'footer', 'from', 'replyTo']))
+  })
+
+  it('the settings global is closed to anyone who may not update orders', async () => {
+    const staffOnly = { update: ({ req }: any) => req.user?.role === 'staff' }
+    const out = shippingPlugin({ mapOrder, carriers: [f.carrier] })(baseConfig(undefined, staffOnly)) as any
+    const g = out.globals[1]
+    const req = (u: any) => ({ req: { user: u, payload: { collections: { orders: { config: out.collections[0] } } } } })
+    expect(await g.access.read(req({ id: 1, role: 'staff' }))).toBe(true)
+    expect(await g.access.update(req({ id: 2, role: 'customer' }))).toBe(false)
+    expect(await g.access.read(req(null))).toBe(false)
+    // A per-order condition is not good enough for credentials.
+    const own = shippingPlugin({ mapOrder, carriers: [f.carrier] })(baseConfig(undefined, { update: () => ({ customer: { equals: 1 } }) })) as any
+    expect(await own.globals[1].access.read({ req: { user: { id: 1 }, payload: { collections: { orders: { config: own.collections[0] } } } } })).toBe(false)
+    const custom = shippingPlugin({ mapOrder, carriers: [f.carrier], settings: { access: ({ req }) => (req.user as any)?.id === 9 } })(baseConfig(undefined, staffOnly)) as any
+    expect(await custom.globals[1].access.read({ req: { user: { id: 9 } } })).toBe(true)
+  })
+
+  it('respects existing fields, switches, custom names — and fails loudly on mistakes', () => {
+    const fields = [{ type: 'tabs', tabs: [{ label: 'Pošiljka', fields: [{ type: 'row', fields: [{ name: 'trackingNumber', type: 'text' }] }, ...shippingFields().slice(1)] }] }]
+    const cfg = baseConfig(fields)
+    cfg.collections[0].endpoints = [{ path: '/mine', method: 'get', handler: () => new Response('') }]
+    const orders = (shippingPlugin({ mapOrder, carriers: [f.carrier], sendTracking: async () => {} })(cfg) as any).collections[0]
+    expect(orders.fields.map((x: any) => x.name ?? x.type)).toEqual(['shippingPanel', 'tabs', 'trackingEmailSentAt', 'delivery'])
+    expect(orders.endpoints[0].path).toBe('/mine')
+
+    const bare = shippingPlugin({ mapOrder, carriers: [f.carrier], addFields: false, panel: false, settings: false })(baseConfig()) as any
+    expect(bare.collections[0].fields).toHaveLength(1)
+    expect(bare.globals).toHaveLength(1)
+    const themed = shippingPlugin({ mapOrder, carriers: [f.carrier], panel: { className: 'my', styles: false }, fields: { group: 'posta' } })(baseConfig()) as any
+    expect(themed.collections[0].fields[0].admin.components.Field).toEqual({ path: PANEL_COMPONENT, clientProps: { className: 'my', styles: false } })
+    expect(themed.collections[0].fields.map((x: any) => x.name)).toContain('posta')
+
+    // A group the project declares itself (to keep an older integration's sub-fields) is completed, not replaced.
+    const legacy = baseConfig([{ type: 'tabs', tabs: [{ label: 'Pošiljka', fields: [{ name: 'posta', type: 'group', fields: [{ name: 'guid', type: 'text' }, { name: 'status', type: 'text' }] }] }] }])
+    const kept = (shippingPlugin({ mapOrder, carriers: [f.carrier], fields: { group: 'posta' } })(legacy) as any).collections[0]
+    const names = kept.fields[1].tabs[0].fields[0].fields.map((x: any) => x.name)
+    expect(names.slice(0, 4)).toEqual(['guid', 'status', 'carrier', 'service'])
+    expect(names.filter((n: string) => n === 'status')).toHaveLength(1)
+    expect(names).toEqual(expect.arrayContaining(['ref', 'service', 'trackingNumbers', 'error']))
+
+    const same = baseConfig()
+    expect(shippingPlugin({ mapOrder, carriers: [f.carrier], disabled: true })(same)).toBe(same)
+    expect(() => shippingPlugin({ mapOrder, carriers: [f.carrier], collection: 'narocila' })(baseConfig())).toThrow(/narocila/)
+    expect(() => shippingPlugin({ mapOrder, carriers: [] })(baseConfig())).toThrow(/at least one carrier/)
+    expect(() => shippingPlugin({ mapOrder, carriers: [f.carrier, f.carrier] })(baseConfig())).toThrow(/once/)
+    expect(() => shippingPlugin({ carriers: [f.carrier] } as any)(baseConfig())).toThrow(/mapOrder/)
+    expect(() => shippingPlugin({ mapOrder, carriers: [f.carrier], settings: { slug: 'site' } })(baseConfig())).toThrow(/already exists/)
+    expect(hasField([{ name: 'g', type: 'group', fields: [{ name: 'x', type: 'text' }] }] as any, 'x')).toBe(false)
+  })
+})
+
+describe('settings resolution', () => {
+  it('a carrier is usable when configured on the screen or in the environment, and not switched off', async () => {
+    const a = fakeCarrier('fake')
+    const b = fakeCarrier('other')
+    vi.stubEnv('OTHER_KEY', 'from-env')
+    const h = harness({ carriers: [a.carrier, b.carrier], global: { fake: { key: 'from-screen', mode: 'b' }, general: { defaultCarrier: 'other', labelFormat: 'a6' } } })
+    const r = await h.call('get', '/:id/shipping')
+    expect(r.body).toMatchObject({ configured: true, carrier: 'other', labelFormat: 'a6', carrierNames: { fake: 'FAKE', other: 'OTHER' } })
+    expect(r.body.carriers.map((c: any) => c.id)).toEqual(['fake', 'other'])
+    expect(a.calls.find((c) => c.method === 'connect')!.args[0]).toEqual({ mode: 'b', key: 'from-screen' })
+    expect(b.calls.find((c) => c.method === 'connect')!.args[0]).toEqual({ mode: 'a', key: 'from-env' })
+
+    const off = harness({ carriers: [a.carrier, b.carrier], global: { fake: { key: 'k' }, other: { enabled: false } } })
+    expect((await off.call('get', '/:id/shipping')).body.carriers.map((c: any) => c.id)).toEqual(['fake'])
+    vi.unstubAllEnvs()
+  })
+
+  it('reports "not configured" without calling mapOrder; carrierSettings from code win', async () => {
+    const a = fakeCarrier('fake')
+    const spy = vi.fn(mapOrder)
+    const none = harness({ carriers: [a.carrier], mapOrder: spy, global: 'missing' })
+    expect((await none.call('get', '/:id/shipping')).body).toMatchObject({ configured: false, carriers: [], hasSettings: true })
+    expect(spy).not.toHaveBeenCalled()
+    expect((await none.call('post', '/:id/shipping', formBody)).status).toBe(500)
+
+    const code = harness({ carriers: [a.carrier], global: { fake: { key: 'screen' } }, carrierSettings: () => ({ key: 'tenant' }) })
+    await code.call('get', '/:id/shipping')
+    expect(a.calls.filter((c) => c.method === 'connect').at(-1)!.args[0].key).toBe('tenant')
+  })
+})
+
+describe('endpoints', () => {
+  it('GET /:id/shipping returns state, carriers and form defaults from mapOrder', async () => {
+    const f = fakeCarrier('fake')
+    const h = harness({ carriers: [f.carrier], global: KEY })
+    const r = await h.call('get', '/:id/shipping')
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ configured: true, carrier: 'fake', canSendTracking: false, payOnDelivery: true, labelFormat: 'a5' })
+    expect(r.body.carriers[0]).toMatchObject({ id: 'fake', name: 'FAKE', test: true, service: 'std', homeCountry: 'SI' })
+    expect(r.body.carriers[0].services).toHaveLength(2)
+    expect(r.body.defaults).toMatchObject({ weightGrams: 2400, parcels: 1, codAmount: 59.9, notifyEmail: true })
+    expect(r.body.defaults.addressee).toMatchObject({ name: 'Janez Novak', city: 'Kranj', country: 'SI' })
+  })
+
+  it('POST /:id/shipping creates the shipment with the chosen carrier and stores it on the order', async () => {
+    const f = fakeCarrier('fake')
+    const afterCreate = vi.fn(() => ({ shippedBy: 'fake' }))
+    const h = harness({ carriers: [f.carrier], global: KEY, hooks: { afterCreate } })
+    const r = await h.call('post', '/:id/shipping', formBody)
+    expect(r).toMatchObject({ status: 200, body: { ok: true, trackingNumber: 'TN1' } })
+    const order = h.db.get(7)
+    expect(order).toMatchObject({ trackingNumber: 'TN1', trackingUrl: 'https://t/TN1', shippedBy: 'fake' })
+    expect(order.shipping).toMatchObject({ carrier: 'fake', ref: 'REF-1', status: 'ok', service: 'std', weightGrams: 2400, codAmount: 59.9, options: 'fast', trackingNumbers: 'TN1', test: true })
+    expect(h.updates.every((u) => u.context.shippingUpdate === true)).toBe(true)
+    const sent = f.calls.find((c) => c.method === 'create')!.args[0]
+    expect(sent).toMatchObject({ service: 'std', reference: 'Narocilo 7', invoice: '7', options: ['fast'] })
+    expect(sent.addressee.country).toBe('SI')
+    expect(afterCreate).toHaveBeenCalledOnce()
+    expect((await h.call('post', '/:id/shipping', formBody)).status).toBe(409)
+  })
+
+  it('refuses invalid data, an unknown carrier, and lets beforeCreate stop the submission', async () => {
+    const f = fakeCarrier('fake')
+    const h = harness({ carriers: [f.carrier], global: KEY, hooks: { beforeCreate: () => { throw new Error('Naročilo ni plačano.') } } })
+    const bad = await h.call('post', '/:id/shipping', { ...formBody, weightGrams: 0 })
+    expect(bad.body.problems).toEqual(['Vpišite maso paketa (v gramih).'])
+    expect((await h.call('post', '/:id/shipping', { ...formBody, carrier: 'gls' })).body.error).toBe('Prevoznik »gls« ni na voljo ali ni nastavljen.')
+    expect(await h.call('post', '/:id/shipping', formBody)).toMatchObject({ status: 400, body: { error: 'Naročilo ni plačano.' } })
+    expect(f.calls.some((c) => c.method === 'create')).toBe(false)
+  })
+
+  it('a carrier refusal is stored and answered 422; a connection failure 502', async () => {
+    const refuse = fakeCarrier('fake', {}, { create: async () => ({ state: 'error', ref: '', parcels: [], error: 'Napačna pošta naslovnika' }) })
+    const h = harness({ carriers: [refuse.carrier], global: KEY })
+    expect(await h.call('post', '/:id/shipping', formBody)).toMatchObject({ status: 422, body: { error: 'Napačna pošta naslovnika' } })
+    expect(h.db.get(7).shipping.status).toBe('error')
+
+    const down = fakeCarrier('fake', {}, { create: async () => { throw new ShippingError('FAKE: povezava ni uspela') } })
+    const h2 = harness({ carriers: [down.carrier], global: KEY })
+    expect(await h2.call('post', '/:id/shipping', formBody)).toMatchObject({ status: 502, body: { error: 'FAKE: povezava ni uspela' } })
+    expect(h2.db.get(7).shipping).toMatchObject({ carrier: 'fake', status: 'error' })
+  })
+
+  it('processing → 202, then /refresh completes it; without refresh a half-made shipment is undone', async () => {
+    let done = false
+    const slow = fakeCarrier('fake', { refresh: true }, {
+      create: async (_r, opts) => {
+        await opts?.onSubmitted?.('G1')
+        return { state: 'processing', ref: 'G1', parcels: [] }
+      },
+      refresh: async () => (done ? { state: 'ok', ref: 'G1', parcels: [{ trackingNumber: 'TN9', trackingUrl: '' }], trackingNumber: 'TN9', processNumber: 44 } : { state: 'processing', ref: 'G1', parcels: [] }),
+    })
+    const h = harness({ carriers: [slow.carrier], global: KEY })
+    expect((await h.call('post', '/:id/shipping', formBody)).status).toBe(202)
+    expect(h.db.get(7).shipping).toMatchObject({ ref: 'G1', status: 'processing' })
+    expect((await h.call('post', '/:id/shipping', formBody)).status).toBe(409)
+    done = true
+    expect((await h.call('post', '/:id/shipping/refresh')).body).toEqual({ ok: true, trackingNumber: 'TN9' })
+    expect(h.db.get(7).shipping).toMatchObject({ status: 'ok', processNumber: '44' })
+
+    const half = fakeCarrier('fake', {}, {
+      create: async (_r, opts) => {
+        await opts?.onSubmitted?.('P1,P2')
+        throw new ShippingError('tisk nalepke ni uspel')
+      },
+    })
+    const h2 = harness({ carriers: [half.carrier], global: KEY })
+    const r = await h2.call('post', '/:id/shipping', formBody)
+    expect(r).toMatchObject({ status: 502, body: { error: 'tisk nalepke ni uspel' } })
+    expect(half.calls.find((c) => c.method === 'cancel')!.args[0]).toEqual({ ref: 'P1,P2', trackingNumbers: ['P1', 'P2'] })
+    expect(h2.db.get(7).shipping.status).toBe('error')
+  })
+
+  it('labels: converted to A5/A6/A4; a store-once carrier is saved at creation and served from the store', async () => {
+    const f = fakeCarrier('fake')
+    const h = harness({ carriers: [f.carrier], global: KEY })
+    await h.call('post', '/:id/shipping', formBody)
+    expect(h.store.items.size).toBe(0)
+    const a5 = await h.call('get', '/:id/shipping/label')
+    expect(a5.res.headers.get('Content-Disposition')).toContain('nalepka-TN1-a5.pdf')
+    expect(Math.round((await PDFDocument.load(a5.body)).getPage(0).getSize().width)).toBe(420)
+    expect(Math.round((await PDFDocument.load((await h.call('get', '/:id/shipping/label', undefined, '?format=a4')).body)).getPage(0).getSize().width)).toBe(595)
+    expect(h.db.get(7).shipping.labelPrintedAt).toBeTruthy()
+
+    const label = await a6(2)
+    const once = fakeCarrier('fake', { storeLabel: true }, {
+      create: async () => ({ state: 'ok', ref: 'P1,P2', parcels: [{ trackingNumber: 'P1', trackingUrl: '' }, { trackingNumber: 'P2', trackingUrl: '' }], trackingNumber: 'P1', label }),
+      label: async () => { throw new ShippingError('prazna nalepka') },
+    })
+    const h2 = harness({ carriers: [once.carrier], global: KEY })
+    await h2.call('post', '/:id/shipping', formBody)
+    expect([...h2.store.items.keys()]).toEqual(['fake-P1_P2'])
+    expect(h2.db.get(7).shipping.trackingNumbers).toBe('P1,P2')
+    const out = await h2.call('get', '/:id/shipping/label', undefined, '?format=a6')
+    expect(out.body.equals(label)).toBe(true)
+    h2.store.items.clear()
+    const gone = await h2.call('get', '/:id/shipping/label')
+    expect(gone.status).toBe(502)
+    expect(gone.body.error).toContain('shranjene kopije ni')
+  })
+
+  it('warns when the label of a store-once carrier could not be stored', async () => {
+    const once = fakeCarrier('fake', { storeLabel: true })
+    const h = harness({ carriers: [once.carrier], global: KEY, labelStore: { save: async () => { throw new Error('EACCES') }, load: async () => null } })
+    const r = await h.call('post', '/:id/shipping', formBody)
+    expect(r.status).toBe(200)
+    expect(r.body.warning).toContain('nalepke pa ni bilo mogoče shraniti (EACCES)')
+  })
+
+  it('cancel calls the carrier, clears the tracking fields; a refusal keeps the shipment', async () => {
+    const f = fakeCarrier('fake')
+    const afterCancel = vi.fn()
+    const h = harness({ carriers: [f.carrier], global: KEY, hooks: { afterCancel } })
+    await h.call('post', '/:id/shipping', formBody)
+    expect((await h.call('post', '/:id/shipping/cancel')).body).toEqual({ ok: true })
+    expect(f.calls.find((c) => c.method === 'cancel')!.args[0]).toEqual({ ref: 'REF-1', trackingNumbers: ['TN1'] })
+    expect(h.db.get(7)).toMatchObject({ trackingNumber: '', trackingUrl: '' })
+    expect(h.db.get(7).shipping).toMatchObject({ status: 'cancelled', cancelledNumber: 'TN1' })
+    expect(afterCancel).toHaveBeenCalledOnce()
+
+    const no = fakeCarrier('fake', {}, { cancel: async () => { throw new ShippingError('preklic ni mogoč') } })
+    const h2 = harness({ carriers: [no.carrier], global: KEY })
+    await h2.call('post', '/:id/shipping', formBody)
+    expect(await h2.call('post', '/:id/shipping/cancel')).toMatchObject({ status: 502, body: { error: 'preklic ni mogoč' } })
+    expect(h2.db.get(7).shipping.status).toBe('ok')
+  })
+
+  it('manifest, pickup order and pickup points go to the right carrier', async () => {
+    const pdf = await a6()
+    const seen: any[] = []
+    const a = fakeCarrier('fake', { manifest: true, manifestNeedsRef: true, pickup: true, pickupPoints: true }, {
+      manifest: async (args) => (seen.push(['manifest', args]), pdf),
+      requestPickup: async (args) => (seen.push(['pickup', args]), { ref: 'PU-1', document: pdf }),
+      pickupPoints: async () => [{ id: 'LJ01', name: 'Paketomat' }],
+    })
+    const b = fakeCarrier('other')
+    const h = harness({
+      carriers: [a.carrier, b.carrier],
+      global: { fake: { key: 'k' }, other: { key: 'k' }, general: { sender: { name: 'Trgovina d.o.o.', street: 'Testna 1', postalCode: '1000', city: 'Ljubljana', phone: '01' } } },
+    })
+    expect((await h.call('get', '/shipping/manifest', undefined, '?carrier=fake&date=2026-11-10')).status).toBe(404)
+    h.db.set(7, { ...h.db.get(7), shipping: { carrier: 'fake', ref: 'G-DAY', submittedAt: '2026-11-10T09:00:00.000Z' } })
+    const m = await h.call('get', '/shipping/manifest', undefined, '?carrier=fake&date=2026-11-10')
+    expect(m.res.headers.get('Content-Disposition')).toContain('popis-fake-2026-11-10.pdf')
+    expect(seen[0]).toEqual(['manifest', { date: '2026-11-10', ref: 'G-DAY' }])
+    expect((await h.call('get', '/shipping/manifest', undefined, '?carrier=other')).body.error).toBe('Ta prevoznik nima dnevnega popisa.')
+    expect((await h.call('get', '/shipping/manifest', undefined, '?carrier=fake&date=10.11.2026')).status).toBe(400)
+    expect((await h.call('get', '/shipping/manifest')).status).toBe(400)
+
+    const p = await h.call('post', '/shipping/pickup', { carrier: 'fake', date: '2026-12-17', from: '12:00', to: '14:00', parcels: 3, note: 'Rampa' })
+    expect(p.body).toMatchObject({ ok: true, ref: 'PU-1' })
+    expect(Buffer.from(p.body.documentBase64, 'base64').equals(pdf)).toBe(true)
+    expect(seen[1][1]).toMatchObject({ parcels: 3, note: 'Rampa', address: { name: 'Trgovina d.o.o.', street: 'Testna 1', postalCode: '1000', city: 'Ljubljana' } })
+    expect(seen[1][1].from.getHours()).toBe(12)
+    expect((await h.call('post', '/shipping/pickup', { carrier: 'fake', date: '2026-12-17', from: '14:00', to: '12:00' })).status).toBe(400)
+    expect((await h.call('post', '/shipping/pickup', { carrier: 'other' })).body.error).toContain('prevzema ni mogoče naročiti')
+
+    expect((await h.call('get', '/shipping/pickup-points', undefined, '?carrier=fake')).body).toEqual({ points: [{ id: 'LJ01', name: 'Paketomat' }] })
+    expect((await h.call('get', '/shipping/pickup-points', undefined, '?carrier=other')).status).toBe(400)
+  })
+
+  it('access: anonymous is refused; the default follows the collection\'s update access; `access` overrides it', async () => {
+    const f = fakeCarrier('fake')
+    const base = { carriers: [f.carrier], global: KEY }
+    expect((await harness({ ...base, user: null }).call('get', '/:id/shipping')).status).toBe(403)
+    const staffOnly = { update: ({ req }: any) => req.user?.role === 'staff' }
+    expect((await harness({ ...base, collectionAccess: staffOnly, user: { id: 2, role: 'customer' } }).call('get', '/:id/shipping')).status).toBe(403)
+    expect((await harness({ ...base, collectionAccess: staffOnly, user: { id: 2, role: 'customer' } }).call('post', '/shipping/pickup', {})).status).toBe(403)
+    expect((await harness({ ...base, collectionAccess: staffOnly, user: { id: 3, role: 'staff' } }).call('get', '/:id/shipping')).status).toBe(200)
+    const own = { update: () => ({ customer: { equals: 1 } }) }
+    expect((await harness({ ...base, collectionAccess: own, matches: true }).call('get', '/:id/shipping')).status).toBe(200)
+    expect((await harness({ ...base, collectionAccess: own, matches: false }).call('get', '/:id/shipping')).status).toBe(403)
+    expect((await harness({ ...base, collectionAccess: own, matches: true }).call('get', '/shipping/manifest')).status).toBe(403)
+    const custom = harness({ ...base, collectionAccess: staffOnly, user: { id: 2 }, access: ({ req }) => (req.user as any)?.id === 2 })
+    expect((await custom.call('get', '/:id/shipping')).status).toBe(200)
+  })
+
+  it('reads shipments stored by the older Pošta-only package (guid, no carrier)', async () => {
+    const p = fakeCarrier('posta')
+    const h = harness({ carriers: [p.carrier], global: { posta: { key: 'k' } }, fields: { group: 'posta' } })
+    h.db.set(7, { ...h.db.get(7), trackingNumber: 'CE9SI', posta: { guid: 'GUID-OLD', status: 'ok', parcelType: 133 } })
+    const state = (await h.call('get', '/:id/shipping')).body.state
+    expect(state.shipping).toMatchObject({ carrier: 'posta', ref: 'GUID-OLD', status: 'ok' })
+    await h.call('get', '/:id/shipping/label', undefined, '?format=a6')
+    expect(p.calls.find((c) => c.method === 'label')!.args[0]).toEqual({ ref: 'GUID-OLD', trackingNumbers: ['CE9SI'] })
+  })
+})
+
+describe('tracking e-mail', () => {
+  const brand = { name: 'Trgovina Test', supportEmail: 'info@shop.example', colors: { primary: '#e30613' } }
+  const shipped = (h: ReturnType<typeof harness>, over: any = {}) =>
+    h.db.set(7, { ...h.db.get(7), trackingNumber: 'TN1', trackingUrl: 'https://t/TN1', shipping: { carrier: 'fake', ref: 'R', status: 'ok', codAmount: 59.9 }, ...over })
+
+  it('sends the built-in template with the carrier\'s name, in the order\'s language, branded from code and the settings screen', async () => {
+    const f = fakeCarrier('fake')
+    const afterSend = vi.fn(() => ({ status: 'shipped' }))
+    const h = harness({
+      carriers: [f.carrier],
+      email: { brand, afterSend, replyTo: 'code@shop.example' },
+      global: { ...KEY, email: { brandName: 'Ime iz nastavitev', primaryColor: '#0044cc', logoUrl: 'https://shop.example/logo.png', footer: 'Test d.o.o.\nTestna 1', from: 'Trgovina <info@shop.example>' } },
+    })
+    expect(h.orders.fields.map((x: any) => x.name)).toContain('trackingEmailSentAt')
+    shipped(h, { locale: 'de' })
+    expect((await h.call('get', '/:id/shipping')).body).toMatchObject({ canSendTracking: true, canPreviewEmail: true })
+    expect((await h.call('post', '/:id/shipping/send-tracking')).body).toEqual({ ok: true, sentTo: 'janez@example.com' })
+    const mail = h.sent[0]
+    expect(mail).toMatchObject({ to: 'janez@example.com', from: 'Trgovina <info@shop.example>', replyTo: 'code@shop.example', subject: 'Bestellung #7 wurde versandt — Sendungsnummer' })
+    expect(mail.html).toContain('Ihr Paket wurde an FAKE übergeben.')
+    expect(mail.html).toContain('background:#0044cc')
+    expect(mail.html).not.toContain('#e30613')
+    expect(mail.html).toContain('src="https://shop.example/logo.png"')
+    expect(mail.html).toContain('Ime iz nastavitev<br>Test d.o.o.<br>Testna 1')
+    expect(mail.html).toContain('info@shop.example')
+    expect(mail.html).toContain('href="https://t/TN1"')
+    expect(mail.html).toContain('Bei Zustellung zahlen Sie 59,90')
+    expect(h.db.get(7)).toMatchObject({ status: 'shipped' })
+    expect(afterSend).toHaveBeenCalledWith(expect.objectContaining({ locale: 'de', carrierName: 'FAKE', preview: false }))
+  })
+
+  it('custom template, recipient and language; preview before a shipment exists; failures', async () => {
+    const f = fakeCarrier('fake')
+    const render = vi.fn((c: any) => ({ subject: `Paket ${c.orderNumber}`, html: `<p>${c.carrierName} ${c.trackingNumber} ${c.locale} ${c.brand.name}</p>` }))
+    const h = harness({ carriers: [f.carrier], global: KEY, email: { render, to: () => 'drugi@example.com', locale: () => 'hr', orderNumber: ({ order }) => `AV-${order.id}`, brand: async ({ locale }) => ({ name: `Shop ${locale}` }) } })
+    shipped(h)
+    await h.call('post', '/:id/shipping/send-tracking')
+    expect(h.sent[0]).toEqual({ to: 'drugi@example.com', subject: 'Paket AV-7', html: '<p>FAKE TN1 hr Shop hr</p>' })
+
+    const h2 = harness({ carriers: [f.carrier], global: KEY, email: { brand } })
+    const before = await h2.call('get', '/:id/shipping/email-preview')
+    expect(before.res.headers.get('Content-Type')).toContain('text/html')
+    expect(before.body).toContain('CE123456789SI')
+    expect(before.body).toContain('href="https://t/CE123456789SI"')
+    expect((await h2.call('get', '/:id/shipping/email-preview', undefined, '?locale=mk')).body).toContain('Вашата пратка е на пат')
+    expect(h2.sent).toHaveLength(0)
+    expect((await h2.call('post', '/:id/shipping/send-tracking')).status).toBe(400)
+    shipped(h2, { email: '' })
+    expect((await h2.call('post', '/:id/shipping/send-tracking')).body.error).toBe('Naročilo nima e-pošte kupca.')
+
+    const failing = harness({ carriers: [f.carrier], global: KEY, email: { render: () => { throw new Error('SMTP down') } } })
+    shipped(failing)
+    expect(await failing.call('post', '/:id/shipping/send-tracking')).toMatchObject({ status: 502, body: { error: 'E-pošte ni bilo mogoče poslati: SMTP down' } })
+  })
+
+  it('a custom sendTracking function takes over completely', async () => {
+    const f = fakeCarrier('fake')
+    const sendTracking = vi.fn(async () => {})
+    const h = harness({ carriers: [f.carrier], global: KEY, email: { brand }, sendTracking })
+    shipped(h)
+    expect(h.orders.endpoints.some((e: any) => e.path === '/:id/shipping/email-preview')).toBe(false)
+    await h.call('post', '/:id/shipping/send-tracking')
+    expect(sendTracking).toHaveBeenCalledWith(expect.objectContaining({ trackingNumber: 'TN1', carrier: f.carrier }))
+    expect(h.sent).toHaveLength(0)
+  })
+})
+
+describe('with the real Pošta adapter', () => {
+  it('creates a shipment end to end from settings entered on the screen', async () => {
+    vi.useFakeTimers()
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: any, init: any) => {
+      urls.push(String(url))
+      const route = String(url).split('/api/')[1]
+      const value = route === 'eOddaja/R_GetGuid' ? 'GUID-7' : route === 'eOddaja/R_GetStatus' ? okStatus(['CE000000007SI']) : true
+      // The compressed answer format, to cover the decoder through the whole stack.
+      return new Response(JSON.stringify(compressed({ Code: 200, Value: value })), { status: 200 })
+    })
+    const h = harness({ carriers: [posta()], global: { posta: { env: 'production', user: 'u', pass: 'p', komitentId: 111, pogodbaId: 222, codIban: 'SI56000000000000000' } } })
+    const pending = h.call('post', '/:id/shipping', { ...formBody, carrier: 'posta', service: '133', options: ['D+1'] })
+    await vi.advanceTimersByTimeAsync(3100)
+    expect((await pending).body).toEqual({ ok: true, trackingNumber: 'CE000000007SI' })
+    expect(urls[0]).toContain('https://ePortal.posta.si/')
+    expect(h.db.get(7).shipping).toMatchObject({ carrier: 'posta', ref: 'GUID-7', status: 'ok', test: false, processNumber: '9001', options: 'D+1' })
+    expect(h.db.get(7).trackingUrl).toBe('https://moja.posta.si/tracking?trackingNumber=CE000000007SI')
+  })
+})
+
+describe('credentials on the settings screen', () => {
+  it('encrypts with a random IV, decrypts with the same key only, passes plain values through', () => {
+    const a = encryptSecret('geslo-123', 'key-1')
+    const b = encryptSecret('geslo-123', 'key-1')
+    expect(isEncrypted(a)).toBe(true)
+    expect(a).not.toBe(b)
+    expect(a).not.toContain('geslo')
+    expect(decryptSecret(a, 'key-1')).toBe('geslo-123')
+    expect(decryptSecret(b, 'key-1')).toBe('geslo-123')
+    expect(() => decryptSecret(a, 'key-2')).toThrow()
+    expect(() => decryptSecret(a.slice(0, -4) + 'AAAA', 'key-1')).toThrow()
+    expect(decryptSecret('plain-old-value', 'key-1')).toBe('plain-old-value')
+  })
+
+  it('marks every secret setting of the real carriers, and only those', () => {
+    const out = shippingPlugin({ mapOrder, carriers: [posta(), dpd(), expressOne()] })(baseConfig()) as any
+    const tabs = out.globals[1].fields[0].tabs
+    const hooked = tabs.flatMap((t: any) => t.fields.filter((x: any) => x.hooks?.beforeChange).map((x: any) => `${t.name}.${x.name}`))
+    expect(hooked).toEqual(['posta.pass', 'dpd.pass', 'expressone.apiKey'])
+    expect(tabs[1].fields.find((x: any) => x.name === 'pass').admin.description.sl).toContain('Shranjeno šifrirano')
+  })
+
+  it('the field hooks: encrypt on save, mask on read, keep on an untouched mask, clear on empty', async () => {
+    const h = secretHooks('shipping-settings', 'dpd', 'pass')
+    let stored: any = {}
+    const calls: any[] = []
+    const req: any = { payload: { secret: 's3cret', findGlobal: async (a: any) => (calls.push(a), stored) } }
+    const save = (value: any) => (h.beforeChange[0] as any)({ value, req })
+    const read = (value: any, context: any = {}) => (h.afterRead[0] as any)({ value, req, context })
+
+    const enc = await save('  moje-geslo ')
+    expect(isEncrypted(enc)).toBe(true)
+    expect(decryptSecret(enc, 's3cret')).toBe('moje-geslo')
+
+    // What the admin, REST and GraphQL get — and what the plugin's own read gets.
+    expect(read(enc)).toBe(SECRET_MASK)
+    expect(read(enc, { [RAW_CONTEXT]: true })).toBe(enc)
+    expect(read('')).toBe('')
+    expect(read(null)).toBe(null)
+
+    // The form comes back with the mask untouched: the stored value stays.
+    stored = { dpd: { pass: enc } }
+    expect(await save(SECRET_MASK)).toBe(enc)
+    expect(calls[0]).toMatchObject({ slug: 'shipping-settings', context: { [RAW_CONTEXT]: true } })
+    expect(calls[0].req).toBeUndefined()
+    // A value stored before encryption existed is encrypted on the next save.
+    stored = { dpd: { pass: 'old-plain' } }
+    expect(decryptSecret(await save(SECRET_MASK), 's3cret')).toBe('old-plain')
+    // Nothing stored, or the read failed: never store the mask itself.
+    stored = {}
+    expect(await save(SECRET_MASK)).toBe(null)
+    req.payload.findGlobal = async () => { throw new Error('db down') }
+    expect(await save(SECRET_MASK)).toBe(null)
+
+    expect(await save('')).toBe(null)
+    expect(await save(enc)).toBe(enc)
+
+    vi.stubEnv('SHIPPING_ENCRYPTION_KEY', 'own-key')
+    const own = await save('x')
+    expect(decryptSecret(own, 'own-key')).toBe('x')
+    expect(() => decryptSecret(own, 's3cret')).toThrow()
+    vi.unstubAllEnvs()
+    await expect((h.beforeChange[0] as any)({ value: 'x', req: { payload: {} } })).rejects.toThrow(/PAYLOAD_SECRET/)
+  })
+
+  it('the endpoints decrypt stored credentials in memory; an undecryptable one is reported, not used', async () => {
+    const f = fakeCarrier('fake')
+    f.carrier.settings[0].type = 'secret'
+    const good = harness({ carriers: [f.carrier], global: { fake: { key: encryptSecret('real-key', 'payload-secret-for-tests') } } })
+    const r = await good.call('get', '/:id/shipping')
+    expect(r.body).toMatchObject({ configured: true, problems: [] })
+    // The plugin's own read asks for the stored values, on a request of its own so the flag cannot leak.
+    expect(good.globalReads[0]).toMatchObject({ slug: 'shipping-settings', context: { [RAW_CONTEXT]: true } })
+    expect(good.globalReads[0].req).toBeUndefined()
+    expect(f.calls.find((c) => c.method === 'connect')!.args[0].key).toBe('real-key')
+    expect(JSON.stringify(r.body)).not.toContain('real-key')
+
+    const g = fakeCarrier('fake')
+    g.carrier.settings[0].type = 'secret'
+    const bad = harness({ carriers: [g.carrier], global: { fake: { key: encryptSecret('real-key', 'another-secret') } } })
+    const b = await bad.call('get', '/:id/shipping')
+    expect(b.body.configured).toBe(false)
+    expect(b.body.problems).toEqual([expect.stringContaining('ni mogoče odšifrirati')])
+    expect(g.calls.some((c) => c.method === 'connect')).toBe(false)
+
+    // A mask that somehow got stored is never sent to a carrier as a password.
+    const m = fakeCarrier('fake')
+    m.carrier.settings[0].type = 'secret'
+    const masked = harness({ carriers: [m.carrier], global: { fake: { key: SECRET_MASK } } })
+    expect((await masked.call('get', '/:id/shipping')).body.configured).toBe(false)
+  })
+})

@@ -1,0 +1,54 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ES2022"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@webnet/shipping-carriers": [
+        "./src/index.ts"
+      ],
+      "@webnet/shipping-carriers/posta": [
+        "./src/carriers/posta/index.ts"
+      ],
+      "@webnet/shipping-carriers/dpd": [
+        "./src/carriers/dpd/index.ts"
+      ],
+      "@webnet/shipping-carriers/expressone": [
+        "./src/carriers/expressone/index.ts"
+      ],
+      "@webnet/shipping-carriers/gls": [
+        "./src/carriers/gls/index.ts"
+      ],
+      "@webnet/shipping-carriers/checkout": [
+        "./src/checkout/index.ts"
+      ],
+      "@webnet/shipping-carriers/checkout/client": [
+        "./src/checkout/client.tsx"
+      ],
+      "@webnet/shipping-carriers/payload": [
+        "./src/payload/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "test",
+    "examples",
+    "tsup.config.ts"
+  ]
+}
