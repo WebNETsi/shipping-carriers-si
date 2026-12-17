@@ -32,7 +32,8 @@ Good to know:
 - **A password is not shown again after saving** — you only see dots. To change it, type the new one; leave the dots alone if you are not changing it.
 - **Grey text in an empty field** says where the value comes from when you leave the field empty (for example "Default: …" or "Set in the environment"). Such a field does not need filling in.
 - **Test server**: while a carrier says "Test server", shipments and labels are not real. Before the first real shipment, choose production in the *Environment* field and save.
-- If a carrier says **Details missing: …**, the fields named still need filling in.
+- **The shop's address is entered once**, on the *General* tab (Sender address); each field says what it is for. A carrier that needs a sender address (GLS) has **Use the sender address from the General tab** switched on and shows the address in use underneath. Switch it off only if parcels for that carrier leave from a different address — the fields for a separate address then appear.
+- If a carrier says **Details missing (3)**, that many required fields are still empty. Open its tab — the fields are named there.
 
 ## 2. Labels and the printer
 
@@ -42,7 +43,8 @@ The **General** tab decides how labels are printed.
 
 | Format | Use it for |
 |---|---|
-| **A5** | An ordinary office printer, one label on an A5 sticker sheet or half of an A4 |
+| **A5** | One label on its own A5 page (A5 sticker sheets) |
+| **A5 × 2** | An ordinary office printer and A4 sheets with two A5 stickers: two labels per sheet. With a single label the other half stays free — turn the sheet round and use it again |
 | **A6** | A thermal label printer (10 × 15 cm) |
 | **A4** | Up to four labels on one A4 sticker sheet |
 
@@ -70,7 +72,7 @@ Once the shipment is created, the tracking number is shown:
 
 ![Created shipment](images/en/07-shipped.png)
 
-- **Print label** opens the print dialog in your shop's format. *PDF A5*, *A6* and *4× on A4* open the label in another format.
+- **Print label** opens the print dialog in your shop's format. *PDF A5*, *2× A5 on A4*, *A6* and *4× on A4* open the label in another format.
 - **Tracking** opens the carrier's page for this parcel.
 - **Cancel shipment** cancels it at the carrier; the label is then void. Use it when the parcel will not be sent or the data is wrong.
 

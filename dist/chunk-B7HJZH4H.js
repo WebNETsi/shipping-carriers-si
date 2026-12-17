@@ -14,6 +14,20 @@ function settingsFromEnv(carrier, env = process.env) {
   }
   return out;
 }
+var USE_SHOP_SENDER = "useShopSender";
+var usesShopSender = (carrier, saved) => carrier.settings.some((f) => f.shared) && saved?.[USE_SHOP_SENDER] !== false;
+function fillShared(carrier, settings, shop, opts) {
+  if (!shop) return settings;
+  const out = { ...settings };
+  for (const f of carrier.settings) {
+    if (!f.shared) continue;
+    const own = out[f.name];
+    const fromShop = shop[f.shared];
+    const has = fromShop !== void 0 && fromShop !== null && fromShop !== "";
+    if (has && (opts?.prefer || own === void 0 || own === null || own === "")) out[f.name] = fromShop;
+  }
+  return out;
+}
 function mergeSettings(base, overrides) {
   const out = { ...base };
   for (const [k, v] of Object.entries(overrides ?? {})) {
@@ -56,6 +70,9 @@ export {
   DELIVERY_STATES,
   FINAL_DELIVERY_STATES,
   settingsFromEnv,
+  USE_SHOP_SENDER,
+  usesShopSender,
+  fillShared,
   mergeSettings,
   hasRequired,
   splitStreet,

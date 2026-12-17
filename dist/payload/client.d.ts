@@ -115,6 +115,18 @@ type LabelHelpProps = {
 };
 /** Under the label settings: what each format looks like on paper, and a test print with the values as they stand in the form. */
 declare function LabelHelp(props: LabelHelpProps): React.JSX.Element;
+type SharedSenderProps = {
+    carrier?: string;
+    carrierName?: string;
+    toggle?: string;
+    hide?: string[];
+};
+/**
+ * Sits under a carrier's "use the sender address from the General tab" switch. While the switch is
+ * on it shows that address (as it stands in the form) and hides the carrier's own sender fields;
+ * they stay in the form, so what was typed there is kept for when the switch is turned off.
+ */
+declare function SharedSender(props: SharedSenderProps): React.JSX.Element;
 
 type ShippingPanelProps = {
     /** Extra class on the root element. */
@@ -124,4 +136,4 @@ type ShippingPanelProps = {
 };
 declare function ShippingPanel({ className, styles }?: ShippingPanelProps): React.JSX.Element | null;
 
-export { AddressSearch, type AddressSearchProps, BulkShipping, type BulkShippingProps, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, LabelHelp, type LabelHelpProps, SettingSelect, type SettingSelectProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };
+export { AddressSearch, type AddressSearchProps, BulkShipping, type BulkShippingProps, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, type EmailPreviewProps, EmailTemplateNotice, type EmailTemplateNoticeProps, LabelHelp, type LabelHelpProps, SettingSelect, type SettingSelectProps, SharedSender, type SharedSenderProps, ShippingPanel, type ShippingPanelProps, ShippingPanel as default };

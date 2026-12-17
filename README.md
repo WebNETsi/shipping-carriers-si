@@ -28,10 +28,10 @@ A project loads only the carriers it imports.
 |---|---|---|
 | Pošta Slovenije | REST guide v1.4 + Pošta's answers; in production since November 2026 | Yes (as its predecessor package) |
 | DPD | EasyShip Webservice User Manual v2.2 (3 June 2026) | **No** — no credentials yet, and DPD has no test environment |
-| Express One | Public OpenAPI spec + Express One's documentation (17 December 2026) | **No** — key received, not yet run. No test environment; `expressone-test` is a dry run that dispatches nothing. |
+| Express One | Public OpenAPI spec + Express One's documentation (17 December 2026) | **Partly** — the dry run `expressone-test` passed against the live service on 17 December 2026: key accepted, pickup points listed, shipment created, label fetched, uncommitted shipment cancelled. Not yet run: a committed (real) shipment, delivery status, pickup order. |
 | GLS | MyGLS API documentation (ver. 25.12.11) + GLS's answers by e-mail (17 December 2026) | **No** — no credentials yet. GLS has a test environment (separate account, no COD). |
 
-For DPD, Express One and GLS the requests follow the documentation and are covered by tests against a fake service, but the first real call has not been made. See [docs/carriers.md](docs/carriers.md) for what to verify.
+For DPD, Express One and GLS the requests follow the documentation and are covered by tests against a fake service. For DPD and GLS the first real call has not been made; for Express One the dry run has passed, but no real shipment has been sent. See [docs/carriers.md](docs/carriers.md) for what to verify.
 
 ## Install
 

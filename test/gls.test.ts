@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { settingsFromEnv, ShippingValidationError, type ShipmentRequest } from '../src'
+import { fillShared, settingsFromEnv, usesShopSender, ShippingValidationError, type ShipmentRequest } from '../src'
 import { gzipSync } from 'node:zlib'
 import { gls, GlsError, glsBytes, glsHouseNumber, glsParcel, glsPasswordHash, glsPointsFromJson, glsPointsFromMasterData, glsServiceList, glsState } from '../src/carriers/gls/index'
 import { quoteOptions } from '../src/checkout'
@@ -287,6 +287,23 @@ describe('GLS — pickup points', () => {
   it('is offered for pickup delivery at checkout', () => {
     const rates = { pickup: { enabled: true, zones: [{ countries: ['SI'], brackets: [{ upToKg: 40, price: 2.5 }] }] } }
     expect(quoteOptions({ cart: { country: 'SI', weightGrams: 1000, value: 10 }, carriers: [{ carrier: gls(), rates }] })[0]).toMatchObject({ id: 'gls:pickup', label: 'Prevzem v paketomatu ali na prevzemnem mestu — GLS', price: 2.5 })
+  })
+})
+
+describe('GLS — sender address shared with the shop', () => {
+  it('takes every part of the sender address from the shop\u2019s own address when its own field is empty', () => {
+    const def = gls()
+    expect(def.settings.filter((f) => f.shared).map((f) => `${f.name}←${f.shared}`)).toEqual(['senderName←name', 'senderStreet←street', 'senderPostalCode←postalCode', 'senderCity←city', 'senderContact←contact', 'senderPhone←phone', 'senderEmail←email'])
+    const own = { user: 'a@b.si', pass: 'x', clientNumber: 1, senderCity: 'Kranj' }
+    expect(def.isConfigured(own)).toBe(false)
+    const filled = fillShared(def, own, { name: 'Trgovina d.o.o.', street: 'Testna ulica 5', postalCode: '1000', city: 'Ljubljana', phone: '01 234 56 78' })
+    expect(filled).toMatchObject({ senderName: 'Trgovina d.o.o.', senderStreet: 'Testna ulica 5', senderPostalCode: '1000', senderCity: 'Kranj', senderPhone: '01 234 56 78' })
+    expect(def.isConfigured(filled)).toBe(true)
+    expect(fillShared(def, own, null)).toBe(own)
+    // With "use the shop's address" on, the shop's value wins over the carrier's own.
+    expect(fillShared(def, own, { city: 'Ljubljana', email: 'info@trgovina.si' }, { prefer: true })).toMatchObject({ senderCity: 'Ljubljana', senderEmail: 'info@trgovina.si' })
+    expect(usesShopSender(def, {})).toBe(true)
+    expect(usesShopSender(def, { useShopSender: false })).toBe(false)
   })
 })
 

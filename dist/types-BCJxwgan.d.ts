@@ -222,6 +222,12 @@ type SettingField = {
     env?: string;
     default?: string | number | boolean;
     required?: boolean;
+    /**
+     * The same thing is already entered once for the whole shop (the sender address on the general
+     * tab of the settings screen): when this field is empty, that value is used. Names the part of
+     * the shop's address it takes.
+     */
+    shared?: 'name' | 'street' | 'postalCode' | 'city' | 'contact' | 'phone' | 'email';
     help?: {
         sl: string;
         en: string;
@@ -292,9 +298,21 @@ type Carrier = {
 };
 /** Settings for a carrier from environment variables, using each field's `env` name and default. */
 declare function settingsFromEnv(carrier: Pick<Carrier, 'settings'>, env?: Record<string, string | undefined>): CarrierSettings;
+/** Name of the switch on a carrier's settings: "use the shop's sender address" (on unless saved as false). */
+declare const USE_SHOP_SENDER = "useShopSender";
+/** Does the carrier take its sender address from the shop's? True unless switched off; false for a carrier with no `shared` settings. */
+declare const usesShopSender: (carrier: Pick<Carrier, "settings">, saved: Record<string, unknown> | null | undefined) => boolean;
+/**
+ * Fills the settings a carrier shares with the shop (`shared` fields) from the shop's own address.
+ * By default only where the carrier's setting is still empty; with `prefer` the shop's value wins
+ * wherever the shop has one (the carrier's own value is then only a fallback).
+ */
+declare function fillShared(carrier: Pick<Carrier, 'settings'>, settings: CarrierSettings, shop: Record<string, unknown> | null | undefined, opts?: {
+    prefer?: boolean;
+}): CarrierSettings;
 /** `overrides` on top of `base`, ignoring empty values — so an empty field on the settings screen falls back to the environment. */
 declare function mergeSettings(base: CarrierSettings, overrides: CarrierSettings | null | undefined): CarrierSettings;
 /** True when every `required` setting has a value. */
 declare const hasRequired: (carrier: Pick<Carrier, "settings">, s: CarrierSettings) => boolean;
 
-export { type Address as A, type Carrier as C, type DeliveryState as D, FINAL_DELIVERY_STATES as F, type Locale as L, type OptionDef as O, type PickupPoint as P, type ReturnRequest as R, type ServiceDef as S, type TrackingStatus as T, type ShipmentRequest as a, type CarrierCapabilities as b, type CarrierClient as c, type CarrierSettings as d, type CarrierShipment as e, DELIVERY_STATES as f, type PickupRequest as g, type ReturnResult as h, type SettingField as i, type ShipmentHandle as j, type ShipmentParcel as k, hasRequired as l, mergeSettings as m, settingsFromEnv as s };
+export { type Address as A, type Carrier as C, type DeliveryState as D, FINAL_DELIVERY_STATES as F, type Locale as L, type OptionDef as O, type PickupPoint as P, type ReturnRequest as R, type ServiceDef as S, type TrackingStatus as T, USE_SHOP_SENDER as U, type ShipmentRequest as a, type CarrierCapabilities as b, type CarrierClient as c, type CarrierSettings as d, type CarrierShipment as e, DELIVERY_STATES as f, type PickupRequest as g, type ReturnResult as h, type SettingField as i, type ShipmentHandle as j, type ShipmentParcel as k, fillShared as l, hasRequired as m, mergeSettings as n, settingsFromEnv as s, usesShopSender as u };

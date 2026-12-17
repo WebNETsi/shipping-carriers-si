@@ -32,7 +32,8 @@ Dobro je vedeti:
 - **Geslo se po shranjevanju ne prikaže več** — vidite samo pike. Za zamenjavo vpišite novo geslo; pik se ne dotikajte, če gesla ne menjate.
 - **Sivo besedilo v praznem polju** pove, od kod pride vrednost, če polje pustite prazno (na primer »Privzeto: …« ali »Nastavljeno v okolju«). Takega polja ni treba izpolniti.
 - **Testno okolje**: dokler pri prevozniku piše »Testno okolje«, pošiljke in nalepke niso prave. Pred prvo pravo pošiljko v polju *Okolje* izberite produkcijo in shranite.
-- Če pod prevoznikom piše **Manjkajo podatki: …**, so našteta polja, ki jih je še treba izpolniti.
+- **Naslov trgovine vpišete enkrat**, na zavihku *Splošno* (Naslov pošiljatelja); pod vsakim poljem piše, čemu služi. Pri prevozniku, ki potrebuje naslov pošiljatelja (GLS), je vklopljeno **Uporabi naslov pošiljatelja z zavihka Splošno** in pod tem je izpisan naslov, ki se uporablja. Izklopite ga samo, če paketi k temu prevozniku odhajajo z drugega naslova — takrat se prikažejo polja za ločen naslov.
+- Če pod prevoznikom piše **Manjkajo podatki (3)**, toliko obveznih polj še ni izpolnjenih. Odprite njegov zavihek — tam so polja našteta.
 
 ## 2. Nalepke in tiskalnik
 
@@ -42,7 +43,8 @@ Na zavihku **Splošno** izberete, kako se nalepke tiskajo.
 
 | Format | Za kaj |
 |---|---|
-| **A5** | Navaden pisarniški tiskalnik, ena nalepka na samolepilnem listu A5 ali na polovici A4 |
+| **A5** | Ena nalepka na svojem listu A5 (samolepilni listi A5) |
+| **A5 × 2** | Navaden pisarniški tiskalnik in listi A4 z dvema nalepkama A5: dve nalepki na en list. Pri eni sami nalepki ostane druga polovica prosta — list obrnite in ga uporabite še enkrat |
 | **A6** | Termalni tiskalnik nalepk (10 × 15 cm) |
 | **A4** | Do štiri nalepke na enem listu A4 s samolepilnimi nalepkami |
 
@@ -70,7 +72,7 @@ Ko je pošiljka ustvarjena, se pokaže številka za sledenje:
 
 ![Ustvarjena pošiljka](images/sl/07-shipped.png)
 
-- **Natisni nalepko** odpre okno za tiskanje v formatu vaše trgovine. Gumbi *PDF A5*, *A6* in *4× na A4* odprejo nalepko v drugem formatu.
+- **Natisni nalepko** odpre okno za tiskanje v formatu vaše trgovine. Gumbi *PDF A5*, *2× A5 na A4*, *A6* in *4× na A4* odprejo nalepko v drugem formatu.
 - **Sledenje** odpre stran prevoznika za ta paket.
 - **Prekliči pošiljko** jo prekliče pri prevozniku; nalepka potem ne velja več. Uporabite, če paketa ne boste poslali ali je v podatkih napaka.
 

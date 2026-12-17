@@ -272,7 +272,7 @@ function BulkShipping(props) {
 // src/payload/settingsFields.tsx
 import React2, { useEffect as useEffect2, useId, useRef as useRef2, useState as useState2, useSyncExternalStore } from "react";
 import { SelectInput, TextInput, useAuth, useConfig as useConfig2, useField, useForm, useFormFields, useFormModified, useTranslation as useTranslation2 } from "@payloadcms/ui";
-import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 var pickLabel = (l, lang) => l && typeof l === "object" ? l[lang] ?? l.en ?? Object.values(l)[0] ?? "" : l ?? "";
 var hints = /* @__PURE__ */ new Map();
 var hintSubs = /* @__PURE__ */ new Set();
@@ -407,7 +407,7 @@ function AddressSearch(props) {
     setQ("");
     setHits(null);
   };
-  return /* @__PURE__ */ jsxs2("div", { className: "field-type text wps-address-search", style: { position: "relative", marginBottom: "var(--base)" }, children: [
+  return /* @__PURE__ */ jsxs2("div", { className: "field-type text wps-address-search", "data-wps-path": own, style: { position: "relative", marginBottom: "var(--base)" }, children: [
     /* @__PURE__ */ jsx2("label", { className: "field-label", htmlFor: id, children: pickLabel(props.label, String(i18n?.language ?? "sl")) || t.label }),
     /* @__PURE__ */ jsx2(
       "input",
@@ -758,7 +758,7 @@ function CarrierSwitch({ id, name, checked, lang, status }) {
     /* @__PURE__ */ jsx2("span", { className: "wps-sw", "aria-hidden": "true" }),
     /* @__PURE__ */ jsxs2("span", { children: [
       name,
-      /* @__PURE__ */ jsx2("small", { "data-state": !checked ? "off" : !status ? "on" : status.problem || !status.configured ? "todo" : "ready", children: switchText(checked, status, lang) })
+      /* @__PURE__ */ jsx2("small", { "data-state": !checked ? "off" : !status ? "on" : status.problem || !status.configured ? "todo" : "ready", title: checked && status && !status.configured ? status.missing.map((m) => m.label[lang]).join(", ") : void 0, children: switchText(checked, status, lang) })
     ] })
   ] }) });
 }
@@ -767,10 +767,7 @@ function switchText(checked, status, lang) {
   if (!checked) return sl ? "Izklopljen" : "Off";
   if (!status) return sl ? "Vklopljen" : "On";
   if (status.problem) return sl ? "Geslo je treba vpisati znova" : "The password must be entered again";
-  if (!status.configured) {
-    const names = status.missing.map((m) => m.label[lang]).join(", ");
-    return (sl ? "Manjkajo podatki" : "Details missing") + (names ? `: ${names}` : "");
-  }
+  if (!status.configured) return (sl ? "Manjkajo podatki" : "Details missing") + (status.missing.length ? ` (${status.missing.length})` : "");
   return (sl ? "Pripravljen" : "Ready") + (status.test ? sl ? " \xB7 testno okolje" : " \xB7 test server" : "");
 }
 function CarrierSwitches(props) {
@@ -824,7 +821,7 @@ var TOOLS_TEXT = {
     ok: "Povezava deluje.",
     failed: "Povezava ni uspela",
     legend: "Polja z * so obvezna, da prevoznik deluje (vrednost lahko pride tudi iz okolja \u2013 to pi\u0161e sivo v praznem polju). Stanje zgoraj velja za shranjene nastavitve; \xBBPreveri povezavo\xAB preizkusi tudi \u0161e neshranjene vnose.",
-    hint: { env: "Iz okolja (.env)", envSecret: "Nastavljeno v okolju (.env)", default: "Privzeto", code: "Iz kode", codeSecret: "Nastavljeno v kodi" }
+    hint: { env: "Iz okolja (.env)", envSecret: "Nastavljeno v okolju (.env)", general: "Z zavihka Splo\u0161no", default: "Privzeto", code: "Iz kode", codeSecret: "Nastavljeno v kodi" }
   },
   en: {
     ready: "Ready",
@@ -838,7 +835,7 @@ var TOOLS_TEXT = {
     ok: "The connection works.",
     failed: "The connection failed",
     legend: 'Fields with * are needed for the carrier to work (the value may also come from the environment; an empty field says so in grey). The status above is for the saved settings; "Check the connection" also tries entries that are not saved yet.',
-    hint: { env: "From the environment (.env)", envSecret: "Set in the environment (.env)", default: "Default", code: "From code", codeSecret: "Set in code" }
+    hint: { env: "From the environment (.env)", envSecret: "Set in the environment (.env)", general: "From the General tab", default: "Default", code: "From code", codeSecret: "Set in code" }
   }
 };
 function CarrierTools(props) {
@@ -940,7 +937,8 @@ var LABEL_CSS = `
 `;
 var LABEL_TEXT = {
   sl: {
-    a5: ["A5 \u2014 pol lista A4", "Ena nalepka na samolepilnem listu A5 ali na polovici A4. Za navaden pisarni\u0161ki tiskalnik."],
+    a5: ["A5 \u2014 ena nalepka na list", "Vsaka nalepka na svojem listu A5. Za samolepilne liste A5 ali tiskalnik s papirjem A5."],
+    a5x2: ["A5 \xD7 2 \u2014 dve nalepki na list A4", "Dve nalepki A5 druga ob drugi na listu A4. Za liste A4 z dvema nalepkama A5 in navaden pisarni\u0161ki tiskalnik. Pri eni sami nalepki ostane druga polovica prosta \u2013 list obrnite in ga uporabite \u0161e enkrat."],
     a6: ["A6 \u2014 105 \xD7 148 mm", "Velikost prevoznikove nalepke. Za termalni tiskalnik nalepk (10 \xD7 15 cm)."],
     a4: ["A4 \u2014 4 nalepke na list", "Do \u0161tiri nalepke na enem listu A4 s samolepilnimi nalepkami. Var\u010Dno pri ve\u010D paketih."],
     test: "Natisni testno nalepko",
@@ -948,7 +946,8 @@ var LABEL_TEXT = {
     saved: "Vsaka nalepka se ob prvem tisku shrani, zato ponovni tisk ni odvisen od prevoznika."
   },
   en: {
-    a5: ["A5 \u2014 half an A4 sheet", "One label on an A5 sticker sheet or half of an A4. For an ordinary office printer."],
+    a5: ["A5 \u2014 one label per sheet", "Each label on its own A5 page. For A5 sticker sheets or a printer loaded with A5 paper."],
+    a5x2: ["A5 \xD7 2 \u2014 two labels per A4 sheet", "Two A5 labels side by side on an A4 sheet. For A4 sheets with two A5 stickers and an ordinary office printer. With a single label the other half stays free: turn the sheet round and use it again."],
     a6: ["A6 \u2014 105 \xD7 148 mm", "The carrier\u2019s own label size. For a thermal label printer (10 \xD7 15 cm)."],
     a4: ["A4 \u2014 4 labels per sheet", "Up to four labels on one A4 sticker sheet. Economical with several parcels."],
     test: "Print a test label",
@@ -962,9 +961,15 @@ var LabelPicture = ({ format }) => {
   if (format === "a6")
     return /* @__PURE__ */ jsx2("svg", { width: "44", height: "56", viewBox: "0 0 44 56", "aria-hidden": "true", children: /* @__PURE__ */ jsx2("rect", { x: "8", y: "6", width: "28", height: "40", rx: "1.5", ...label }) });
   if (format === "a5")
+    return /* @__PURE__ */ jsxs2("svg", { width: "44", height: "56", viewBox: "0 0 44 56", "aria-hidden": "true", children: [
+      /* @__PURE__ */ jsx2("rect", { x: "6", y: "6", width: "32", height: "44", rx: "1.5", ...paper }),
+      /* @__PURE__ */ jsx2("rect", { x: "9", y: "9", width: "26", height: "38", rx: "1", ...label })
+    ] });
+  if (format === "a5x2")
     return /* @__PURE__ */ jsxs2("svg", { width: "64", height: "56", viewBox: "0 0 64 56", "aria-hidden": "true", children: [
-      /* @__PURE__ */ jsx2("rect", { x: "4", y: "8", width: "56", height: "40", rx: "1.5", ...paper }),
-      /* @__PURE__ */ jsx2("rect", { x: "18", y: "11", width: "28", height: "34", rx: "1", ...label })
+      /* @__PURE__ */ jsx2("rect", { x: "2", y: "7", width: "60", height: "42", rx: "1.5", ...paper }),
+      /* @__PURE__ */ jsx2("rect", { x: "5", y: "10", width: "26", height: "36", rx: "1", ...label }),
+      /* @__PURE__ */ jsx2("rect", { x: "33", y: "10", width: "26", height: "36", rx: "1", ...label })
     ] });
   return /* @__PURE__ */ jsxs2("svg", { width: "44", height: "56", viewBox: "0 0 44 56", "aria-hidden": "true", children: [
     /* @__PURE__ */ jsx2("rect", { x: "4", y: "2", width: "36", height: "52", rx: "1.5", ...paper }),
@@ -981,7 +986,7 @@ function LabelHelp(props) {
   const url = `${api}/${props.collection ?? "orders"}/shipping/test-label?format=${encodeURIComponent(format)}${margin === null || margin === void 0 || margin === "" ? "" : `&margin=${encodeURIComponent(String(margin))}`}`;
   return /* @__PURE__ */ jsxs2("div", { className: "wps-labels", children: [
     /* @__PURE__ */ jsx2("style", { children: LABEL_CSS }),
-    /* @__PURE__ */ jsx2("ul", { children: ["a5", "a6", "a4"].map((f) => /* @__PURE__ */ jsxs2("li", { "data-on": format === f, children: [
+    /* @__PURE__ */ jsx2("ul", { children: ["a5", "a5x2", "a6", "a4"].map((f) => /* @__PURE__ */ jsxs2("li", { "data-on": format === f, children: [
       /* @__PURE__ */ jsx2(LabelPicture, { format: f }),
       /* @__PURE__ */ jsxs2("span", { children: [
         /* @__PURE__ */ jsx2("strong", { children: t[f][0] }),
@@ -995,9 +1000,39 @@ function LabelHelp(props) {
     /* @__PURE__ */ jsx2("div", { className: "field-description", style: { marginTop: 8 }, children: t.saved })
   ] });
 }
+var SHARED_TEXT = {
+  sl: {
+    used: (c) => `${c} kot po\u0161iljatelja uporablja naslov z zavihka Splo\u0161no:`,
+    none: "Naslov po\u0161iljatelja na zavihku Splo\u0161no \u0161e ni vpisan ali ni popoln (naziv, ulica, po\u0161tna \u0161tevilka, kraj). Vpi\u0161ite ga tam.",
+    own: (c) => `Spodaj vpi\u0161ite naslov, s katerega odhajajo paketi za ${c}. Polje, ki ga pustite prazno, vzame vrednost z zavihka Splo\u0161no.`
+  },
+  en: {
+    used: (c) => `${c} uses the address from the General tab as the sender:`,
+    none: "The sender address on the General tab is not entered yet or is incomplete (name, street, postal code, city). Enter it there.",
+    own: (c) => `Enter below the address ${c} parcels leave from. A field left empty takes the value from the General tab.`
+  }
+};
+function SharedSender(props) {
+  const carrier = props.carrier ?? "";
+  const lang = useLang();
+  const t = SHARED_TEXT[lang];
+  const on = useFormFields(([fields]) => fields?.[`${carrier}.${props.toggle ?? "useShopSender"}`]?.value !== false);
+  const shop = useFormFields(([fields]) => JSON.stringify(["name", "street", "postalCode", "city", "contact", "phone", "email"].map((k) => String(fields?.[`general.sender.${k}`]?.value ?? "").trim())));
+  const [name, street, postalCode, city, contact, phone, email] = JSON.parse(shop);
+  const complete = Boolean(name && street && postalCode && city);
+  const q = (n) => `${carrier}.${n}`.replace(/["\\]/g, "");
+  const css = on ? (props.hide ?? []).map((n) => `:is(.field-type.text,.field-type.number,.field-type.textarea):has(input[name="${q(n)}"]),[data-wps-path="${q(n)}"]`).join(",") + "{display:none}" : "";
+  return /* @__PURE__ */ jsxs2("div", { className: "field-type wps-shared-sender", style: { marginBottom: "var(--base)" }, children: [
+    css ? /* @__PURE__ */ jsx2("style", { children: css }) : null,
+    /* @__PURE__ */ jsx2("div", { className: "field-description", style: { margin: 0, display: "block" }, "aria-live": "polite", children: !on ? t.own(props.carrierName ?? carrier) : complete ? /* @__PURE__ */ jsxs2(Fragment, { children: [
+      t.used(props.carrierName ?? carrier),
+      /* @__PURE__ */ jsx2("strong", { style: { display: "block", marginTop: 4, color: "var(--theme-elevation-800)" }, children: [name, street, `${postalCode} ${city}`, contact, phone, email].filter(Boolean).join(", ") })
+    ] }) : /* @__PURE__ */ jsx2("span", { style: { color: "var(--theme-warning-600, #b45309)" }, children: t.none }) })
+  ] });
+}
 
 // src/payload/client.tsx
-import { Fragment, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 var T = {
   sl: {
     title: "Po\u0161iljka",
@@ -1025,6 +1060,7 @@ var T = {
     preparing: "Pripravljam \u2026",
     print: "Natisni nalepko",
     sheet: "4\xD7 na A4",
+    pair: "2\xD7 A5 na A4",
     track: "Sledenje \u2197",
     sentOn: "\u2713 \u0160tevilka poslana kupcu",
     notSent: "Kupec \u0161tevilke \u0161e ni prejel.",
@@ -1128,6 +1164,7 @@ var T = {
     preparing: "Preparing \u2026",
     print: "Print label",
     sheet: "4\xD7 on A4",
+    pair: "2\xD7 A5 on A4",
     track: "Tracking \u2197",
     sentOn: "\u2713 Number sent to the customer",
     notSent: "The customer has not received the number yet.",
@@ -1430,7 +1467,7 @@ function ShippingPanel({ className, styles } = {}) {
       ] }, `m-${c.id}`))
     ] })
   ] });
-  const head = /* @__PURE__ */ jsxs3(Fragment, { children: [
+  const head = /* @__PURE__ */ jsxs3(Fragment2, { children: [
     headBar,
     (data.problems ?? []).map((m) => /* @__PURE__ */ jsx3("p", { className: "wps-msg wps-warn", children: m }, m))
   ] });
@@ -1470,7 +1507,7 @@ function ShippingPanel({ className, styles } = {}) {
   ] });
   if (!data.configured) {
     return shell(
-      /* @__PURE__ */ jsxs3(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment2, { children: [
         head,
         /* @__PURE__ */ jsxs3("p", { className: "wps-mut", children: [
           t.notConfigured,
@@ -1483,7 +1520,7 @@ function ShippingPanel({ className, styles } = {}) {
   if (hasParcel) {
     const service = (shippedWith?.services ?? []).find((s) => s.id === String(p.service));
     return shell(
-      /* @__PURE__ */ jsxs3(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment2, { children: [
         head,
         note,
         pickupForm,
@@ -1506,8 +1543,9 @@ function ShippingPanel({ className, styles } = {}) {
             ] })
           ] }),
           /* @__PURE__ */ jsxs3("div", { className: "wps-actions", children: [
-            /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: printing, onClick: () => printPdf(`${api}/label?format=${fmt}`), children: printing ? t.preparing : `${t.print} (${fmt.toUpperCase()})` }),
+            /* @__PURE__ */ jsx3("button", { type: "button", className: "wps-btn wps-primary", disabled: printing, onClick: () => printPdf(`${api}/label?format=${fmt}`), children: printing ? t.preparing : `${t.print} (${fmt === "a5x2" ? t.pair : fmt.toUpperCase()})` }),
             /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a5`, target: "_blank", rel: "noreferrer", children: "PDF A5" }),
+            /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a5x2`, target: "_blank", rel: "noreferrer", children: t.pair }),
             /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a6`, target: "_blank", rel: "noreferrer", children: "A6" }),
             /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: `${api}/label?format=a4`, target: "_blank", rel: "noreferrer", children: t.sheet }),
             state.trackingUrl && /* @__PURE__ */ jsx3("a", { className: "wps-btn", href: state.trackingUrl, target: "_blank", rel: "noreferrer", children: t.track })
@@ -1600,7 +1638,7 @@ function ShippingPanel({ className, styles } = {}) {
   }
   if (p.status === "processing") {
     return shell(
-      /* @__PURE__ */ jsxs3(Fragment, { children: [
+      /* @__PURE__ */ jsxs3(Fragment2, { children: [
         head,
         note,
         /* @__PURE__ */ jsxs3("div", { className: "wps-parcel", children: [
@@ -1654,7 +1692,7 @@ function ShippingPanel({ className, styles } = {}) {
     t.created
   );
   return shell(
-    /* @__PURE__ */ jsxs3(Fragment, { children: [
+    /* @__PURE__ */ jsxs3(Fragment2, { children: [
       head,
       note,
       pickupForm,
@@ -1825,6 +1863,7 @@ export {
   EmailTemplateNotice,
   LabelHelp,
   SettingSelect,
+  SharedSender,
   ShippingPanel,
   client_default as default
 };

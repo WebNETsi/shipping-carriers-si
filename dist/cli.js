@@ -69,26 +69,45 @@ function phoneNational(raw, country, home = "SI") {
 var money = (n) => Math.round(n * 100) / 100;
 
 // src/labels.ts
-import { PDFDocument } from "pdf-lib";
+import { degrees, PDFDocument } from "pdf-lib";
 var A5 = [419.53, 595.28];
+var embedLabels = (src, out) => Promise.all(
+  src.getPages().map((p) => {
+    const { width, height } = p.getSize();
+    const a4 = Math.min(width, height) > 560 && Math.max(width, height) > 800;
+    return a4 ? out.embedPage(p, { left: 0, bottom: height / 2, right: width / 2, top: height }) : out.embedPage(p);
+  })
+);
+var points = (mm) => Math.max(0, Number(mm) || 0) * 72 / 25.4;
+function place(sheet, ep, x0, y0, cellW, cellH, m) {
+  const turn = ep.width > ep.height !== cellW > cellH && Math.abs(ep.width - ep.height) > 1;
+  const [lw, lh] = turn ? [ep.height, ep.width] : [ep.width, ep.height];
+  const s = Math.min((cellW - 2 * m) / lw, (cellH - 2 * m) / lh);
+  const x = x0 + (cellW - lw * s) / 2;
+  const y = y0 + (cellH - lh * s) / 2;
+  if (turn) sheet.drawPage(ep, { x: x + lw * s, y, width: ep.width * s, height: ep.height * s, rotate: degrees(90) });
+  else sheet.drawPage(ep, { x, y, width: lw * s, height: lh * s });
+}
 async function toA5(pdf, marginMm = 3) {
   const src = await PDFDocument.load(pdf);
   const out = await PDFDocument.create();
-  const pages = await Promise.all(
-    src.getPages().map((p) => {
-      const { width, height } = p.getSize();
-      const a4 = Math.min(width, height) > 560 && Math.max(width, height) > 800;
-      return a4 ? out.embedPage(p, { left: 0, bottom: height / 2, right: width / 2, top: height }) : out.embedPage(p);
-    })
-  );
-  const m = Math.max(0, Number(marginMm) || 0) * 72 / 25.4;
-  for (const ep of pages) {
-    const page = out.addPage(A5);
-    const s = Math.min((A5[0] - 2 * m) / ep.width, (A5[1] - 2 * m) / ep.height);
-    const w = ep.width * s;
-    const h = ep.height * s;
-    page.drawPage(ep, { x: (A5[0] - w) / 2, y: (A5[1] - h) / 2, width: w, height: h });
-  }
+  const pages = await embedLabels(src, out);
+  const m = points(marginMm);
+  for (const ep of pages) place(out.addPage(A5), ep, 0, 0, A5[0], A5[1], m);
+  return Buffer.from(await out.save());
+}
+async function toA5Pair(pdf, marginMm = 3) {
+  const src = await PDFDocument.load(pdf);
+  const out = await PDFDocument.create();
+  const pages = await embedLabels(src, out);
+  const m = points(marginMm);
+  const W = A5[1] * Math.SQRT2;
+  const cell = W / 2;
+  let sheet = null;
+  pages.forEach((ep, i) => {
+    if (i % 2 === 0) sheet = out.addPage([W, A5[1]]);
+    place(sheet, ep, i % 2 * cell, 0, cell, A5[1], m);
+  });
   return Buffer.from(await out.save());
 }
 var A4 = [595.28, 841.89];
@@ -96,19 +115,16 @@ async function toA4Sheet(pdf, marginMm = 3) {
   const src = await PDFDocument.load(pdf);
   const out = await PDFDocument.create();
   const pages = await out.embedPages(src.getPages());
-  const m = Math.max(0, Number(marginMm) || 0) * 72 / 25.4;
+  const m = points(marginMm);
   const cellW = A4[0] / 2;
   const cellH = A4[1] / 2;
   let sheet = null;
   pages.forEach((ep, i) => {
     const slot = i % 4;
     if (slot === 0) sheet = out.addPage(A4);
-    const scale = Math.min((cellW - 2 * m) / ep.width, (cellH - 2 * m) / ep.height);
-    const w = ep.width * scale;
-    const h = ep.height * scale;
     const col = slot % 2;
     const row = Math.floor(slot / 2);
-    sheet.drawPage(ep, { x: col * cellW + (cellW - w) / 2, y: A4[1] - (row + 1) * cellH + (cellH - h) / 2, width: w, height: h });
+    place(sheet, ep, col * cellW, A4[1] - (row + 1) * cellH, cellW, cellH, m);
   });
   return Buffer.from(await out.save());
 }
@@ -123,6 +139,7 @@ var isPdf = (buf) => Boolean(buf && buf.length > 4 && Buffer.from(buf.subarray(0
 async function convertLabel(a6, format, opts = {}) {
   if (format === "a6") return a6;
   if (format === "a4") return opts.nativeA4 ?? toA4Sheet(a6, opts.marginMm ?? 3);
+  if (format === "a5x2") return toA5Pair(a6, opts.marginMm ?? 3);
   return toA5(a6, opts.marginMm ?? 3);
 }
 
@@ -1181,14 +1198,14 @@ var gls = () => {
       { name: "pass", type: "secret", env: "GLS_PASS", required: true, label: { sl: "Geslo", en: "Password" } },
       { name: "clientNumber", type: "number", env: "GLS_CLIENT_NUMBER", required: true, label: { sl: "\u0160tevilka stranke (Client Number)", en: "Client number" } },
       { name: "country", type: "select", env: "GLS_COUNTRY", default: "SI", label: { sl: "Dr\u017Eava ra\u010Duna", en: "Account country" }, options: [{ label: "Slovenija (mygls.si)", value: "SI" }, { label: "Hrva\u0161ka (mygls.hr)", value: "HR" }] },
-      { name: "senderName", type: "text", env: "GLS_SENDER_NAME", required: true, label: { sl: "Po\u0161iljatelj \u2014 naziv", en: "Sender \u2014 name" }, help: { sl: "Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.", en: "Where GLS collects the parcels. Printed on the label." } },
+      { name: "senderName", type: "text", shared: "name", env: "GLS_SENDER_NAME", required: true, label: { sl: "Po\u0161iljatelj \u2014 naziv", en: "Sender \u2014 name" }, help: { sl: "Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.", en: "Where GLS collects the parcels. Printed on the label." } },
       { name: "senderSearch", type: "addressSearch", label: { sl: "Poi\u0161\u010Di naslov po\u0161iljatelja", en: "Find the sender address" }, targets: { street: "senderStreet", postalCode: "senderPostalCode", city: "senderCity" } },
-      { name: "senderStreet", type: "text", env: "GLS_SENDER_STREET", required: true, label: { sl: "Po\u0161iljatelj \u2014 ulica in hi\u0161na \u0161tevilka", en: "Sender \u2014 street and house number" } },
-      { name: "senderPostalCode", type: "text", env: "GLS_SENDER_POSTAL_CODE", required: true, label: { sl: "Po\u0161iljatelj \u2014 po\u0161tna \u0161tevilka", en: "Sender \u2014 postal code" } },
-      { name: "senderCity", type: "text", env: "GLS_SENDER_CITY", required: true, label: { sl: "Po\u0161iljatelj \u2014 kraj", en: "Sender \u2014 city" } },
-      { name: "senderContact", type: "text", env: "GLS_SENDER_CONTACT", label: { sl: "Po\u0161iljatelj \u2014 kontaktna oseba", en: "Sender \u2014 contact person" } },
-      { name: "senderPhone", type: "text", env: "GLS_SENDER_PHONE", label: { sl: "Po\u0161iljatelj \u2014 telefon", en: "Sender \u2014 phone" } },
-      { name: "senderEmail", type: "text", env: "GLS_SENDER_EMAIL", label: { sl: "Po\u0161iljatelj \u2014 e-po\u0161ta", en: "Sender \u2014 e-mail" } },
+      { name: "senderStreet", type: "text", shared: "street", env: "GLS_SENDER_STREET", required: true, label: { sl: "Po\u0161iljatelj \u2014 ulica in hi\u0161na \u0161tevilka", en: "Sender \u2014 street and house number" } },
+      { name: "senderPostalCode", type: "text", shared: "postalCode", env: "GLS_SENDER_POSTAL_CODE", required: true, label: { sl: "Po\u0161iljatelj \u2014 po\u0161tna \u0161tevilka", en: "Sender \u2014 postal code" } },
+      { name: "senderCity", type: "text", shared: "city", env: "GLS_SENDER_CITY", required: true, label: { sl: "Po\u0161iljatelj \u2014 kraj", en: "Sender \u2014 city" } },
+      { name: "senderContact", type: "text", shared: "contact", env: "GLS_SENDER_CONTACT", label: { sl: "Po\u0161iljatelj \u2014 kontaktna oseba", en: "Sender \u2014 contact person" } },
+      { name: "senderPhone", type: "text", shared: "phone", env: "GLS_SENDER_PHONE", label: { sl: "Po\u0161iljatelj \u2014 telefon", en: "Sender \u2014 phone" } },
+      { name: "senderEmail", type: "text", shared: "email", env: "GLS_SENDER_EMAIL", label: { sl: "Po\u0161iljatelj \u2014 e-po\u0161ta", en: "Sender \u2014 e-mail" } },
       { name: "labelType", type: "select", env: "GLS_LABEL_TYPE", default: "ShipItThermoPdf", label: { sl: "Vrsta nalepke", en: "Label type" }, options: [{ label: "ShipIt 100 \xD7 150 mm", value: "ShipItThermoPdf" }, { label: "Thermo 85 \xD7 85 mm (starej\u0161a)", value: "Thermo" }] },
       { name: "trackingUrlTemplate", type: "text", env: "GLS_TRACKING_URL", label: { sl: "Povezava za sledenje", en: "Tracking link" }, help: { sl: "Uporabite {number} za \u0161tevilko paketa. GLS uradne oblike povezave ni potrdil \u2014 preizkusite jo s pravo \u0161tevilko paketa, npr. https://gls-group.com/SI/sl/sledenje-posiljk/?match={number}. Brez nje e-po\u0161ta nima gumba za sledenje.", en: "Use {number} for the parcel number. GLS has not confirmed an official link \u2014 test it with a real parcel number first. Without it the e-mail has no tracking button." } },
       { name: "baseUrl", type: "text", env: "GLS_API_URL", label: { sl: "URL servisa (neobvezno)", en: "Service URL (optional)" } }
@@ -1369,7 +1386,7 @@ async function getPopis(cfg, guid, date) {
 // src/carriers/posta/config.ts
 var TEST_API_URL = "https://tstePortal.posta.si/Services/eSpremnica.Provider/WebApi/api/";
 var PRODUCTION_API_URL = "https://ePortal.posta.si/Services/eSpremnica.Provider/WebApi/api/";
-var isLabelFormat = (v) => v === "a5" || v === "a6" || v === "a4";
+var isLabelFormat = (v) => v === "a5" || v === "a5x2" || v === "a6" || v === "a4";
 function createConfig(o) {
   if (!o.user || !o.pass) throw new Error("posta-slovenije: user and pass are required.");
   if (!Number(o.komitentId) || !Number(o.pogodbaId)) throw new Error("posta-slovenije: komitentId and pogodbaId are required.");
@@ -1922,8 +1939,8 @@ async function expressOneTest() {
   if (!settings.apiKey) throw new Error("EXPRESSONE_API_KEY must be set (see .env.example).");
   const cfg = createExpressOneConfig({ apiKey: String(settings.apiKey), baseUrl: settings.baseUrl || void 0, codIban: settings.codIban, codBic: settings.codBic });
   console.log(`OK ${await expressOne().connect(settings).check()}`);
-  const points = await expressOne().connect(settings).pickupPoints();
-  console.log(`OK parcel shops and lockers that accept deliveries: ${points.length}${points[0] ? ` (first: ${points[0].id} ${points[0].name}, ${points[0].city})` : ""}`);
+  const points2 = await expressOne().connect(settings).pickupPoints();
+  console.log(`OK parcel shops and lockers that accept deliveries: ${points2.length}${points2[0] ? ` (first: ${points2[0].id} ${points2[0].name}, ${points2[0].city})` : ""}`);
   console.log("Creating a test shipment (it is NOT committed and is cancelled right away) \u2026");
   const r = await expressOneDryRun(cfg, {
     service: "standard",

@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toA5, toA4Sheet, convertLabel, labelFormat, settingsFromEnv } from '../src'
+import { toA5, toA5Pair, toA4Sheet, convertLabel, labelFormat, settingsFromEnv } from '../src'
 import {
   buildRecord,
   cancelShipment,
@@ -236,6 +236,12 @@ describe('documents', () => {
     expect(sheet.getPageCount()).toBe(2)
     expect(Math.round(sheet.getPage(0).getSize().width)).toBe(595)
     expect((await convertLabel(a6, 'a6')).equals(a6)).toBe(true)
+    // Two A5 labels side by side on A4 landscape: five labels take three sheets.
+    const pair = await PDFDocument.load(await convertLabel(a6, 'a5x2'))
+    expect(pair.getPageCount()).toBe(3)
+    const size = pair.getPage(0).getSize()
+    expect([Math.round(size.width), Math.round(size.height)]).toEqual([842, 595])
+    expect((await PDFDocument.load(await toA5Pair(await pdfOf(292, 413)))).getPageCount()).toBe(1)
   })
 
   it('toA5 takes the top-left slot of an A4 sheet', async () => {
@@ -244,9 +250,19 @@ describe('documents', () => {
     expect(Math.round(out.getPage(0).getSize().width)).toBe(420)
   })
 
+  it('a landscape label (Express One) still gives a portrait A5 page, two per A4 and four per A4', async () => {
+    // That it is turned to fill the page was checked by eye on a real Express One label; here: the sheets keep their size.
+    const land = await pdfOf(420, 298)
+    const size = async (b: Buffer) => { const p = (await PDFDocument.load(b)).getPage(0).getSize(); return [Math.round(p.width), Math.round(p.height)] }
+    expect(await size(await toA5(land, 0))).toEqual([420, 595])
+    expect(await size(await toA5Pair(land))).toEqual([842, 595])
+    expect(await size(await toA4Sheet(land))).toEqual([595, 842])
+  })
+
   it('labelFormat falls back for unknown values', () => {
     expect(labelFormat('a6')).toBe('a6')
     expect(labelFormat('zpl')).toBe('a5')
+    expect(labelFormat('a5x2')).toBe('a5x2')
     expect(labelFormat(null, 'a4')).toBe('a4')
   })
 

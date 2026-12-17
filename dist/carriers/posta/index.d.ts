@@ -1,5 +1,5 @@
-import { C as Carrier } from '../../types-BX1N5-0j.js';
-import { a as LabelFormat } from '../../labels-C2Nlp_IH.js';
+import { C as Carrier } from '../../types-BCJxwgan.js';
+import { a as LabelFormat } from '../../labels-C0qFysjs.js';
 import { S as ShippingError } from '../../errors-B6i0AJKw.js';
 
 declare const TEST_API_URL = "https://tstePortal.posta.si/Services/eSpremnica.Provider/WebApi/api/";

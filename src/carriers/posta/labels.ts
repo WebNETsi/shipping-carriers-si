@@ -1,4 +1,4 @@
-import { labelFormat, toA5, type LabelFormat } from '../../labels'
+import { labelFormat, toA5, toA5Pair, type LabelFormat } from '../../labels'
 import { getDocument } from './client'
 import type { PostaConfig } from './config'
 
@@ -12,5 +12,5 @@ export async function labelPdf(cfg: PostaConfig, guid: string, numbers: string[]
   const data = numbers.join(';')
   if (f === 'a4') return getDocument(cfg, guid, data, { paperSize: 'A4' })
   const a6 = await getDocument(cfg, guid, data, { paperSize: null })
-  return f === 'a6' ? a6 : toA5(a6, marginMm)
+  return f === 'a6' ? a6 : f === 'a5x2' ? toA5Pair(a6, marginMm) : toA5(a6, marginMm)
 }

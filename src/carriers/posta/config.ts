@@ -52,7 +52,7 @@ export type PostaOptions = {
   fetch?: typeof fetch
 }
 
-const isLabelFormat = (v: unknown): v is LabelFormat => v === 'a5' || v === 'a6' || v === 'a4'
+const isLabelFormat = (v: unknown): v is LabelFormat => v === 'a5' || v === 'a5x2' || v === 'a6' || v === 'a4'
 
 export function createConfig(o: PostaOptions): PostaConfig {
   if (!o.user || !o.pass) throw new Error('posta-slovenije: user and pass are required.')

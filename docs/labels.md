@@ -8,7 +8,8 @@ The carriers produce an A6 label (105 × 148 mm; GLS 100 × 150 mm). The package
 
 | Format | Paper | Use it with |
 |---|---|---|
-| `a5` (default) | One label on an A5 page (half of A4), landscape | An ordinary office printer and A5 sticker sheets, or A4 sheets with two A5 stickers |
+| `a5` (default) | One label on its own A5 page | A5 sticker sheets, or a printer loaded with A5 paper |
+| `a5x2` | Two A5 labels side by side on an A4 sheet (landscape). A single label takes the left half; the other half stays free, so the sheet can be turned round and used again | An ordinary office printer and A4 sheets with two A5 stickers |
 | `a6` | The carrier's label, unchanged | A thermal label printer (10 × 15 cm rolls) |
 | `a4` | Up to four labels per A4 page | A4 sticker sheets with four A6 labels — economical for several parcels |
 
@@ -18,9 +19,9 @@ Labels are PDF. ZPL for thermal printers is not offered.
 
 ## Printing
 
-- **One order** — on the order screen, "Natisni nalepko" opens the print dialog in the shop's format; the links beside it open the PDF in A5, A6 or A4.
+- **One order** — on the order screen, "Natisni nalepko" opens the print dialog in the shop's format; the links beside it open the PDF in A5, 2× A5 on A4, A6 or 4× on A4.
 - **Several orders** — tick them in the order list and open "Pošiljke za izbrana naročila" (see below). All labels come as one PDF; with `a4` the labels of different orders share sheets.
-- From your own code: `GET /api/<orders>/:id/shipping/label?format=a5|a6|a4` and `GET /api/<orders>/shipping/labels?ids=1,2,3&format=…` (at most 100 orders; the answer's `X-Labels-Skipped` header lists orders without a shipment).
+- From your own code: `GET /api/<orders>/:id/shipping/label?format=a5|a5x2|a6|a4` and `GET /api/<orders>/shipping/labels?ids=1,2,3&format=…` (at most 100 orders; the answer's `X-Labels-Skipped` header lists orders without a shipment).
 
 ## Where labels are kept
 

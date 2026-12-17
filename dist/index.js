@@ -13,18 +13,22 @@ import {
   labelFormat,
   pdfPageCount,
   toA4Sheet,
-  toA5
-} from "./chunk-RGBRMRDO.js";
+  toA5,
+  toA5Pair
+} from "./chunk-G2Z4KIY6.js";
 import {
   DELIVERY_STATES,
   FINAL_DELIVERY_STATES,
+  USE_SHOP_SENDER,
+  fillShared,
   hasRequired,
   mergeSettings,
   phoneInternational,
   phoneNational,
   settingsFromEnv,
-  splitStreet
-} from "./chunk-3LUY73VV.js";
+  splitStreet,
+  usesShopSender
+} from "./chunk-B7HJZH4H.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -37,9 +41,11 @@ export {
   ShippingValidationError,
   TRACKING_EMAIL_LOCALES,
   TRACKING_EMAIL_TEXTS,
+  USE_SHOP_SENDER,
   buildTrackingEmail,
   convertLabel,
   fileLabelStore,
+  fillShared,
   hasRequired,
   isPdf,
   labelFormat,
@@ -52,5 +58,7 @@ export {
   splitStreet,
   toA4Sheet,
   toA5,
-  trackingEmailLocale
+  toA5Pair,
+  trackingEmailLocale,
+  usesShopSender
 };

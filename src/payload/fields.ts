@@ -60,6 +60,15 @@ export const carrierToolsField = (carrier: string, carrierName: string, fields: 
 export const colorField = (args: { name: string; label: L; description?: L }): Field =>
   ({ name: args.name, type: 'text', label: args.label, admin: { ...(args.description ? { description: args.description } : {}), components: { Field: { path: COLOR_COMPONENT } } } }) as Field
 
+export const SHARED_SENDER_COMPONENT = '@webnetsi/shipping-carriers/payload/client#SharedSender'
+
+/**
+ * Under a carrier's "use the shop's sender address" switch: while it is on, shows that address and
+ * hides the carrier's own sender fields (`hide`, field names on the carrier's tab) from view.
+ */
+export const sharedSenderField = (carrier: string, carrierName: string, toggle: string, hide: string[], name = 'sharedSender'): Field =>
+  ({ name, type: 'ui', admin: { components: { Field: { path: SHARED_SENDER_COMPONENT, clientProps: { carrier, carrierName, toggle, hide } } } } }) as Field
+
 export const LABEL_HELP_COMPONENT = '@webnetsi/shipping-carriers/payload/client#LabelHelp'
 export const BULK_COMPONENT = '@webnetsi/shipping-carriers/payload/client#BulkShipping'
 

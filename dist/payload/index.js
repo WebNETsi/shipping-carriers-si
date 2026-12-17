@@ -5,12 +5,15 @@ import {
 import {
   convertLabel,
   labelFormat
-} from "../chunk-RGBRMRDO.js";
+} from "../chunk-G2Z4KIY6.js";
 import {
   FINAL_DELIVERY_STATES,
+  USE_SHOP_SENDER,
+  fillShared,
   mergeSettings,
-  settingsFromEnv
-} from "../chunk-3LUY73VV.js";
+  settingsFromEnv,
+  usesShopSender
+} from "../chunk-B7HJZH4H.js";
 import {
   GURS_ATTRIBUTION,
   geocodeGurs,
@@ -163,6 +166,8 @@ var CARRIER_TOOLS_COMPONENT = "@webnetsi/shipping-carriers/payload/client#Carrie
 var COLOR_COMPONENT = "@webnetsi/shipping-carriers/payload/client#ColorField";
 var carrierToolsField = (carrier, carrierName, fields, name = "carrierTools") => ({ name, type: "ui", admin: { components: { Field: { path: CARRIER_TOOLS_COMPONENT, clientProps: { carrier, carrierName, fields } } } } });
 var colorField = (args) => ({ name: args.name, type: "text", label: args.label, admin: { ...args.description ? { description: args.description } : {}, components: { Field: { path: COLOR_COMPONENT } } } });
+var SHARED_SENDER_COMPONENT = "@webnetsi/shipping-carriers/payload/client#SharedSender";
+var sharedSenderField = (carrier, carrierName, toggle, hide, name = "sharedSender") => ({ name, type: "ui", admin: { components: { Field: { path: SHARED_SENDER_COMPONENT, clientProps: { carrier, carrierName, toggle, hide } } } } });
 var LABEL_HELP_COMPONENT = "@webnetsi/shipping-carriers/payload/client#LabelHelp";
 var BULK_COMPONENT = "@webnetsi/shipping-carriers/payload/client#BulkShipping";
 var labelHelpField = (collection, name = "labelHelp") => ({ name, type: "ui", admin: { components: { Field: { path: LABEL_HELP_COMPONENT, clientProps: { collection } } } } });
@@ -846,6 +851,7 @@ function settingToField(f, slug, group) {
   const description = (l) => [
     f.help?.[l],
     f.type === "secret" ? l === "sl" ? "Shranjeno \u0161ifrirano in se ne prika\u017Ee ve\u010D. Za zamenjavo vpi\u0161ite novo vrednost; za odstranitev polje izpraznite." : "Stored encrypted and never shown again. Type a new value to replace it; empty the field to remove it." : "",
+    f.shared ? l === "sl" ? "Prazno = vrednost z zavihka Splo\u0161no" : "Empty = the value from the General tab" : "",
     f.env ? `${l === "sl" ? "Prazno = spremenljivka okolja" : "Empty = environment variable"} ${f.env}${f.default !== void 0 && f.default !== "" ? ` (${l === "sl" ? "privzeto" : "default"} ${f.default})` : ""}` : ""
   ].filter(Boolean).join(" \u2014 ");
   const admin = { description: { sl: description("sl"), en: description("en") } };
@@ -864,6 +870,30 @@ function settingToField(f, slug, group) {
     admin: { ...admin, ...f.type === "secret" ? { autoComplete: "off" } : {} },
     ...f.type === "secret" ? { hooks: secretHooks(slug, group, f.name) } : {}
   };
+}
+function carrierFields(c, slug) {
+  const fields = c.settings.map((f) => settingToField(f, slug, c.id));
+  const isSender = (f) => Boolean(f.shared) || f.type === "addressSearch" && Object.values(f.targets ?? {}).some((t2) => c.settings.some((x) => x.name === t2 && x.shared));
+  const first = c.settings.findIndex(isSender);
+  if (first < 0) return fields;
+  fields.splice(
+    first,
+    0,
+    {
+      name: USE_SHOP_SENDER,
+      type: "checkbox",
+      defaultValue: true,
+      label: { sl: "Uporabi naslov po\u0161iljatelja z zavihka Splo\u0161no", en: "Use the sender address from the General tab" },
+      admin: {
+        description: {
+          sl: `Izklopite samo, \u010De paketi za ${c.name} odhajajo z drugega naslova \u2013 prika\u017Eejo se polja za lo\u010Den naslov.`,
+          en: `Switch off only if ${c.name} parcels leave from a different address; the fields for a separate address then appear.`
+        }
+      }
+    },
+    sharedSenderField(c.id, c.name, USE_SHOP_SENDER, c.settings.filter(isSender).map((f) => f.name))
+  );
+  return fields;
 }
 var color = (name, sl, en, descSl, descEn) => colorField({ name, label: { sl, en }, description: { sl: descSl, en: descEn } });
 var text = (name, sl, en, descSl, descEn) => ({
@@ -910,6 +940,7 @@ function settingsGlobal(o, access) {
                     width: "50%",
                     options: [
                       { value: "a5", label: { sl: "A5 \u2014 nalepke na pol lista A4", en: "A5 \u2014 half-A4 stickers" } },
+                      { value: "a5x2", label: { sl: "A5 \xD7 2 \u2014 dve nalepki na list A4", en: "A5 \xD7 2 \u2014 two labels per A4 sheet" } },
                       { value: "a6", label: { sl: "A6 \u2014 termalni tiskalnik", en: "A6 \u2014 thermal printer" } },
                       { value: "a4", label: { sl: "A4 \u2014 \u0161tiri nalepke na list", en: "A4 \u2014 four labels per sheet" } }
                     ],
@@ -922,12 +953,37 @@ function settingsGlobal(o, access) {
               {
                 name: "sender",
                 type: "group",
-                label: { sl: "Naslov po\u0161iljatelja (za naro\u010Dilo prevzema)", en: "Sender address (for pickup orders)" },
+                label: { sl: "Naslov po\u0161iljatelja", en: "Sender address" },
+                admin: {
+                  description: {
+                    sl: "Naslov trgovine oziroma skladi\u0161\u010Da, od koder odhajajo paketi. Vpi\u0161ete ga enkrat, uporabi pa se povsod, kjer ga prevoznik potrebuje: pri naro\u010Dilu prevzema kurirja, kot po\u0161iljatelj na nalepki (GLS) in kot naslov, kamor se vrnejo vra\u010Dila. Polja z zvezdico so nujna; brez njih naro\u010Dilo prevzema in vra\u010Dila ne delujejo.",
+                    en: "The address of the shop or warehouse the parcels leave from. Entered once and used wherever a carrier needs it: when ordering a courier pickup, as the sender on the label (GLS) and as the address returns come back to. Fields with a star are needed; without them pickup orders and returns do not work."
+                  }
+                },
                 fields: [
-                  { type: "row", fields: [text("name", "Naziv", "Name"), text("contact", "Kontaktna oseba", "Contact person")] },
+                  {
+                    type: "row",
+                    fields: [
+                      text("name", "Naziv *", "Name *", "Ime podjetja ali trgovine, kot naj ga vidita kurir in kupec. Natisne se kot po\u0161iljatelj na nalepki in je naslovnik pri vra\u010Dilih. Do 35 znakov (dalj\u0161e prevoznik odre\u017Ee).", "The company or shop name as the courier and the customer should see it. Printed as the sender on the label and used as the recipient of returns. Up to 35 characters (carriers cut longer names)."),
+                      text("contact", "Kontaktna oseba", "Contact person", "Oseba, po kateri kurir vpra\u0161a ob prevzemu paketov, npr. vodja skladi\u0161\u010Da. Neobvezno.", "The person the courier asks for when collecting parcels, e.g. the warehouse lead. Optional.")
+                    ]
+                  },
                   addressSearchField(),
-                  { type: "row", fields: [text("street", "Ulica in hi\u0161na \u0161tevilka", "Street and number"), text("postalCode", "Po\u0161tna \u0161tevilka", "Postal code"), text("city", "Kraj", "City")] },
-                  text("phone", "Telefon", "Phone")
+                  {
+                    type: "row",
+                    fields: [
+                      text("street", "Ulica in hi\u0161na \u0161tevilka *", "Street and number *", "Kjer kurir prevzame pakete. Vedno s hi\u0161no \u0161tevilko, npr. Testna ulica 5 \u2013 DPD in GLS naslov brez nje zavrneta.", "Where the courier collects the parcels. Always with the house number, e.g. Testna ulica 5: DPD and GLS reject an address without one."),
+                      text("postalCode", "Po\u0161tna \u0161tevilka *", "Postal code *", "\u0160tiri \u0161tevilke, npr. 1000. Po njej prevoznik dolo\u010Di depo in kurirja.", "Four digits, e.g. 1000. The carrier uses it to pick the depot and the courier."),
+                      text("city", "Kraj *", "City *", "Ime po\u0161te oziroma kraja, npr. Ljubljana. Ujemati se mora s po\u0161tno \u0161tevilko.", "The post town, e.g. Ljubljana. It has to match the postal code.")
+                    ]
+                  },
+                  {
+                    type: "row",
+                    fields: [
+                      text("phone", "Telefon", "Phone", "\u0160tevilka, na katero kurir pokli\u010De, \u010De ob prevzemu nikogar ne najde. Nujna za DPD-jev prevzem vra\u010Dila pri kupcu. Npr. 041 123 456 ali +386 41 123 456.", "The number the courier calls when nobody is there at collection. Needed for a DPD return collected at the customer\u2019s. E.g. 041 123 456 or +386 41 123 456."),
+                      text("email", "E-po\u0161ta", "E-mail", "Nanjo prevoznik po\u0161lje obvestila o prevzemu in te\u017Eavah z dostavo (GLS, DPD-jeva vra\u010Dila). Kupec je ne vidi. Neobvezno.", "The carrier sends notices about collection and delivery problems here (GLS, DPD returns). The customer does not see it. Optional.")
+                    ]
+                  }
                 ]
               }
             ]
@@ -937,9 +993,9 @@ function settingsGlobal(o, access) {
             label: c.name,
             fields: [
               // Status, test-mode warning and the "check the connection" button.
-              carrierToolsField(c.id, c.name, c.settings.filter((f) => f.type !== "addressSearch").map((f) => f.name)),
+              carrierToolsField(c.id, c.name, [...c.settings.filter((f) => f.type !== "addressSearch").map((f) => f.name), ...c.settings.some((f) => f.shared) ? [USE_SHOP_SENDER] : []]),
               { name: "enabled", type: "checkbox", defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } },
-              ...c.settings.map((f) => settingToField(f, o.settings.slug, c.id)),
+              ...carrierFields(c, o.settings.slug),
               ...o.checkout ? ratesFields(c) : []
             ]
           })),
@@ -1049,8 +1105,9 @@ async function resolveCarriers(o, req, saved) {
   for (const carrier of o.carriers) {
     const screen = saved?.[carrier.id] ?? {};
     const { values, problem } = decryptScreen(carrier, screen, req);
-    const { enabled: enabledFlag, ...fromScreen } = values;
+    const { enabled: enabledFlag, [USE_SHOP_SENDER]: _useShop, ...fromScreen } = values;
     let settings = mergeSettings(settingsFromEnv(carrier), fromScreen);
+    settings = fillShared(carrier, settings, saved?.general?.sender, { prefer: usesShopSender(carrier, values) });
     settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }));
     const enabled = (enabledFlag ?? enabledByDefault(o, carrier.id)) !== false;
     const configured = carrier.isConfigured(settings);
@@ -1413,7 +1470,7 @@ function moreEndpoints(o, h) {
             {
               kind,
               from: { name: String(a.name ?? ""), name2: a.name2 || void 0, street: [a.street, a.houseNumber].filter(Boolean).join(" "), postalCode: String(a.postalCode ?? ""), city: String(a.city ?? ""), country: String(a.country || "SI").toUpperCase(), phone: String(a.phone ?? ""), email: a.email || void 0 },
-              to: shop ? { name: shop.name, street: shop.street, postalCode: shop.postalCode, city: shop.city, contact: shop.contact || void 0, phone: shop.phone || void 0 } : void 0,
+              to: shop ? { name: shop.name, street: shop.street, postalCode: shop.postalCode, city: shop.city, contact: shop.contact || void 0, phone: shop.phone || void 0, email: shop.email || void 0 } : void 0,
               weightGrams: Math.max(0, Math.round(Number(body.weightGrams) || Number(g.weightGrams) || Number(m.weightGrams) || 0)),
               parcels: Math.max(1, Math.round(Number(body.parcels) || 1)),
               reference: String(m.reference || `Vracilo ${order.id}`).slice(0, 30),
@@ -2280,15 +2337,26 @@ var resolveOptions = (o) => ({
 var json3 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 var empty = (v) => v === void 0 || v === null || v === "";
 var real = (f) => f.type !== "addressSearch";
-var missingOf = (carrier, s) => carrier.settings.filter((f) => real(f) && f.required && (empty(s[f.name]) || f.type === "number" && !Number(s[f.name]))).map((f) => ({ name: f.name, label: f.label }));
+var SHOP_FIELD = {
+  name: { sl: "naziv", en: "name" },
+  street: { sl: "ulica in hi\u0161na \u0161tevilka", en: "street and number" },
+  postalCode: { sl: "po\u0161tna \u0161tevilka", en: "postal code" },
+  city: { sl: "kraj", en: "city" },
+  contact: { sl: "kontaktna oseba", en: "contact person" },
+  phone: { sl: "telefon", en: "phone" },
+  email: { sl: "e-po\u0161ta", en: "e-mail" }
+};
+var missingOf = (carrier, s, shop = false) => carrier.settings.filter((f) => real(f) && f.required && (empty(s[f.name]) || f.type === "number" && !Number(s[f.name]))).map((f) => ({ name: f.name, label: shop && f.shared ? { sl: `Splo\u0161no \u2192 Naslov po\u0161iljatelja: ${SHOP_FIELD[f.shared].sl}`, en: `General \u2192 Sender address: ${SHOP_FIELD[f.shared].en}` } : f.label }));
 async function describe(o, req, carrier, saved) {
   const { values, problem } = decryptScreen(carrier, saved?.[carrier.id] ?? {}, req);
-  const { enabled: flag, ...screen } = values;
+  const { enabled: flag, [USE_SHOP_SENDER]: _useShop, ...screen } = values;
   const fromEnv = settingsFromEnv(carrier);
   const fromCode = await o.carrierSettings?.({ req, carrier }) ?? {};
-  const settings = mergeSettings(mergeSettings(fromEnv, screen), fromCode);
+  const shop = saved?.general?.sender ?? {};
+  const useShop = usesShopSender(carrier, values);
+  const settings = mergeSettings(fillShared(carrier, mergeSettings(fromEnv, screen), shop, { prefer: useShop }), fromCode);
   const enabled = (flag ?? enabledByDefault(o, carrier.id)) !== false;
-  const missing = missingOf(carrier, settings);
+  const missing = missingOf(carrier, settings, useShop);
   let test = null;
   if (!missing.length && carrier.isConfigured(settings)) {
     try {
@@ -2305,6 +2373,7 @@ async function describe(o, req, carrier, saved) {
     if (!empty(fromCode[f.name])) hints[f.name] = { source: "code", value: show(fromCode[f.name]) };
     else if (!empty(screen[f.name])) continue;
     else if (f.env && !empty(process.env[f.env])) hints[f.name] = { source: "env", value: show(process.env[f.env]) };
+    else if (f.shared && !empty(shop[f.shared])) hints[f.name] = { source: "general", value: show(shop[f.shared]) };
     else if (!empty(f.default)) hints[f.name] = { source: "default", value: show(f.default) };
   }
   return { id: carrier.id, name: carrier.name, enabled, configured: !missing.length && carrier.isConfigured(settings), test, missing, ...problem ? { problem } : {}, hints };
@@ -2342,7 +2411,7 @@ function carrierCheckEndpoint(o, staff) {
       if (!carrier) return json3({ ok: false, message: sl ? "Neznan prevoznik." : "Unknown carrier." }, 400);
       const saved = await loadSettings(o, req);
       const { values } = decryptScreen(carrier, saved?.[carrier.id] ?? {}, req);
-      const { enabled: _flag, ...screen } = values;
+      const { enabled: _flag, [USE_SHOP_SENDER]: savedUseShop, ...screen } = values;
       const form = body.values && typeof body.values === "object" ? body.values : {};
       for (const f of carrier.settings) {
         if (!real(f) || !(f.name in form)) continue;
@@ -2351,9 +2420,10 @@ function carrierCheckEndpoint(o, staff) {
         if (empty(v)) delete screen[f.name];
         else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") screen[f.name] = typeof v === "string" ? v.slice(0, 500) : v;
       }
-      let settings = mergeSettings(settingsFromEnv(carrier), screen);
+      const useShop = usesShopSender(carrier, { [USE_SHOP_SENDER]: USE_SHOP_SENDER in form ? form[USE_SHOP_SENDER] : savedUseShop });
+      let settings = fillShared(carrier, mergeSettings(settingsFromEnv(carrier), screen), saved?.general?.sender, { prefer: useShop });
       settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }));
-      const missing = missingOf(carrier, settings);
+      const missing = missingOf(carrier, settings, useShop);
       if (missing.length || !carrier.isConfigured(settings)) {
         const names = missing.map((m) => m.label[sl ? "sl" : "en"]).join(", ");
         return json3({ ok: false, missing, message: (sl ? "Manjkajo podatki" : "Missing") + (names ? `: ${names}` : ".") });

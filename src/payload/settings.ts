@@ -1,9 +1,9 @@
 import type { Field, GlobalConfig, PayloadRequest } from 'payload'
-import { mergeSettings, settingsFromEnv, type Carrier, type CarrierClient, type CarrierSettings, type EmailBrand, type LabelFormat, type SettingField } from '../index'
+import { fillShared, mergeSettings, settingsFromEnv, USE_SHOP_SENDER, usesShopSender, type Carrier, type CarrierClient, type CarrierSettings, type EmailBrand, type LabelFormat, type SettingField } from '../index'
 import { labelFormat } from '../labels'
 import { decryptSecret, encryptionSecret, isEncrypted, RAW_CONTEXT, secretHooks, SECRET_MASK } from './secrets'
 import { ratesFields } from './checkout'
-import { addressSearchField, carrierSwitchesField, carrierToolsField, choiceField, colorField, emailNoticeField, emailPreviewField, labelHelpField } from './fields'
+import { addressSearchField, carrierSwitchesField, carrierToolsField, choiceField, colorField, emailNoticeField, emailPreviewField, labelHelpField, sharedSenderField } from './fields'
 import type { Doc, ResolvedOptions } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,6 +23,7 @@ function settingToField(f: SettingField, slug: string, group: string): Field {
     [
       f.help?.[l],
       f.type === 'secret' ? (l === 'sl' ? 'Shranjeno šifrirano in se ne prikaže več. Za zamenjavo vpišite novo vrednost; za odstranitev polje izpraznite.' : 'Stored encrypted and never shown again. Type a new value to replace it; empty the field to remove it.') : '',
+      f.shared ? (l === 'sl' ? 'Prazno = vrednost z zavihka Splošno' : 'Empty = the value from the General tab') : '',
       f.env ? `${l === 'sl' ? 'Prazno = spremenljivka okolja' : 'Empty = environment variable'} ${f.env}${f.default !== undefined && f.default !== '' ? ` (${l === 'sl' ? 'privzeto' : 'default'} ${f.default})` : ''}` : '',
     ]
       .filter(Boolean)
@@ -44,6 +45,37 @@ function settingToField(f: SettingField, slug: string, group: string): Field {
     admin: { ...admin, ...(f.type === 'secret' ? { autoComplete: 'off' } : {}) },
     ...(f.type === 'secret' ? { hooks: secretHooks(slug, group, f.name) } : {}),
   } as Field
+}
+
+/**
+ * A carrier's settings as fields. Where the carrier has a sender address of its own (`shared`
+ * settings), a switch goes in front of it: on = the shop's address from the general tab is used
+ * and the carrier's own fields are hidden from view; off = they are shown and filled in separately.
+ * Hidden by CSS, not by a Payload condition: a condition would drop what was entered there.
+ */
+function carrierFields(c: Carrier, slug: string): Field[] {
+  const fields = c.settings.map((f) => settingToField(f, slug, c.id))
+  const isSender = (f: SettingField) => Boolean(f.shared) || (f.type === 'addressSearch' && Object.values(f.targets ?? {}).some((t) => c.settings.some((x) => x.name === t && x.shared)))
+  const first = c.settings.findIndex(isSender)
+  if (first < 0) return fields
+  fields.splice(
+    first,
+    0,
+    {
+      name: USE_SHOP_SENDER,
+      type: 'checkbox',
+      defaultValue: true,
+      label: { sl: 'Uporabi naslov pošiljatelja z zavihka Splošno', en: 'Use the sender address from the General tab' },
+      admin: {
+        description: {
+          sl: `Izklopite samo, če paketi za ${c.name} odhajajo z drugega naslova – prikažejo se polja za ločen naslov.`,
+          en: `Switch off only if ${c.name} parcels leave from a different address; the fields for a separate address then appear.`,
+        },
+      },
+    } as Field,
+    sharedSenderField(c.id, c.name, USE_SHOP_SENDER, c.settings.filter(isSender).map((f) => f.name)),
+  )
+  return fields
 }
 
 /** A colour: typed as #rrggbb or picked from a swatch. */
@@ -96,6 +128,7 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
                     width: '50%',
                     options: [
                       { value: 'a5', label: { sl: 'A5 — nalepke na pol lista A4', en: 'A5 — half-A4 stickers' } },
+                      { value: 'a5x2', label: { sl: 'A5 × 2 — dve nalepki na list A4', en: 'A5 × 2 — two labels per A4 sheet' } },
                       { value: 'a6', label: { sl: 'A6 — termalni tiskalnik', en: 'A6 — thermal printer' } },
                       { value: 'a4', label: { sl: 'A4 — štiri nalepke na list', en: 'A4 — four labels per sheet' } },
                     ],
@@ -108,12 +141,37 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
               {
                 name: 'sender',
                 type: 'group',
-                label: { sl: 'Naslov pošiljatelja (za naročilo prevzema)', en: 'Sender address (for pickup orders)' },
+                label: { sl: 'Naslov pošiljatelja', en: 'Sender address' },
+                admin: {
+                  description: {
+                    sl: 'Naslov trgovine oziroma skladišča, od koder odhajajo paketi. Vpišete ga enkrat, uporabi pa se povsod, kjer ga prevoznik potrebuje: pri naročilu prevzema kurirja, kot pošiljatelj na nalepki (GLS) in kot naslov, kamor se vrnejo vračila. Polja z zvezdico so nujna; brez njih naročilo prevzema in vračila ne delujejo.',
+                    en: 'The address of the shop or warehouse the parcels leave from. Entered once and used wherever a carrier needs it: when ordering a courier pickup, as the sender on the label (GLS) and as the address returns come back to. Fields with a star are needed; without them pickup orders and returns do not work.',
+                  },
+                },
                 fields: [
-                  { type: 'row', fields: [text('name', 'Naziv', 'Name'), text('contact', 'Kontaktna oseba', 'Contact person')] },
+                  {
+                    type: 'row',
+                    fields: [
+                      text('name', 'Naziv *', 'Name *', 'Ime podjetja ali trgovine, kot naj ga vidita kurir in kupec. Natisne se kot pošiljatelj na nalepki in je naslovnik pri vračilih. Do 35 znakov (daljše prevoznik odreže).', 'The company or shop name as the courier and the customer should see it. Printed as the sender on the label and used as the recipient of returns. Up to 35 characters (carriers cut longer names).'),
+                      text('contact', 'Kontaktna oseba', 'Contact person', 'Oseba, po kateri kurir vpraša ob prevzemu paketov, npr. vodja skladišča. Neobvezno.', 'The person the courier asks for when collecting parcels, e.g. the warehouse lead. Optional.'),
+                    ],
+                  },
                   addressSearchField(),
-                  { type: 'row', fields: [text('street', 'Ulica in hišna številka', 'Street and number'), text('postalCode', 'Poštna številka', 'Postal code'), text('city', 'Kraj', 'City')] },
-                  text('phone', 'Telefon', 'Phone'),
+                  {
+                    type: 'row',
+                    fields: [
+                      text('street', 'Ulica in hišna številka *', 'Street and number *', 'Kjer kurir prevzame pakete. Vedno s hišno številko, npr. Testna ulica 5 – DPD in GLS naslov brez nje zavrneta.', 'Where the courier collects the parcels. Always with the house number, e.g. Testna ulica 5: DPD and GLS reject an address without one.'),
+                      text('postalCode', 'Poštna številka *', 'Postal code *', 'Štiri številke, npr. 1000. Po njej prevoznik določi depo in kurirja.', 'Four digits, e.g. 1000. The carrier uses it to pick the depot and the courier.'),
+                      text('city', 'Kraj *', 'City *', 'Ime pošte oziroma kraja, npr. Ljubljana. Ujemati se mora s poštno številko.', 'The post town, e.g. Ljubljana. It has to match the postal code.'),
+                    ],
+                  },
+                  {
+                    type: 'row',
+                    fields: [
+                      text('phone', 'Telefon', 'Phone', 'Številka, na katero kurir pokliče, če ob prevzemu nikogar ne najde. Nujna za DPD-jev prevzem vračila pri kupcu. Npr. 041 123 456 ali +386 41 123 456.', 'The number the courier calls when nobody is there at collection. Needed for a DPD return collected at the customer\u2019s. E.g. 041 123 456 or +386 41 123 456.'),
+                      text('email', 'E-pošta', 'E-mail', 'Nanjo prevoznik pošlje obvestila o prevzemu in težavah z dostavo (GLS, DPD-jeva vračila). Kupec je ne vidi. Neobvezno.', 'The carrier sends notices about collection and delivery problems here (GLS, DPD returns). The customer does not see it. Optional.'),
+                    ],
+                  },
                 ],
               },
             ],
@@ -123,9 +181,9 @@ export function settingsGlobal(o: ResolvedOptions, access: (args: { req: Payload
             label: c.name,
             fields: [
               // Status, test-mode warning and the "check the connection" button.
-              carrierToolsField(c.id, c.name, c.settings.filter((f) => f.type !== 'addressSearch').map((f) => f.name)),
+              carrierToolsField(c.id, c.name, [...c.settings.filter((f) => f.type !== 'addressSearch').map((f) => f.name), ...(c.settings.some((f) => f.shared) ? [USE_SHOP_SENDER] : [])]),
               { name: 'enabled', type: 'checkbox', defaultValue: enabledByDefault(o, c.id), label: { sl: `Uporabljaj ${c.name}`, en: `Use ${c.name}` } } as Field,
-              ...c.settings.map((f) => settingToField(f, o.settings!.slug, c.id)),
+              ...carrierFields(c, o.settings!.slug),
               ...(o.checkout ? ratesFields(c) : []),
             ],
           })),
@@ -254,8 +312,11 @@ export async function resolveCarriers(o: Pick<ResolvedOptions, 'carriers' | 'car
   for (const carrier of o.carriers) {
     const screen = (saved?.[carrier.id] ?? {}) as Doc
     const { values, problem } = decryptScreen(carrier, screen, req)
-    const { enabled: enabledFlag, ...fromScreen } = values
+    const { enabled: enabledFlag, [USE_SHOP_SENDER]: _useShop, ...fromScreen } = values
     let settings = mergeSettings(settingsFromEnv(carrier), fromScreen)
+    // The carrier's sender address: the shop's from the general tab while "use the shop's address" is on
+    // (the carrier's own value only fills a gap); with it off, the carrier's own, and the shop's fills gaps.
+    settings = fillShared(carrier, settings, saved?.general?.sender, { prefer: usesShopSender(carrier, values) })
     settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }))
     const enabled = (enabledFlag ?? enabledByDefault(o, carrier.id)) !== false
     const configured = carrier.isConfigured(settings)

@@ -40,6 +40,7 @@ const T = {
     preparing: 'Pripravljam …',
     print: 'Natisni nalepko',
     sheet: '4× na A4',
+    pair: '2× A5 na A4',
     track: 'Sledenje ↗',
     sentOn: '✓ Številka poslana kupcu',
     notSent: 'Kupec številke še ni prejel.',
@@ -143,6 +144,7 @@ const T = {
     preparing: 'Preparing …',
     print: 'Print label',
     sheet: '4× on A4',
+    pair: '2× A5 on A4',
     track: 'Tracking ↗',
     sentOn: '✓ Number sent to the customer',
     notSent: 'The customer has not received the number yet.',
@@ -574,10 +576,13 @@ export function ShippingPanel({ className, styles }: ShippingPanelProps = {}) {
           </div>
           <div className="wps-actions">
             <button type="button" className="wps-btn wps-primary" disabled={printing} onClick={() => printPdf(`${api}/label?format=${fmt}`)}>
-              {printing ? t.preparing : `${t.print} (${fmt.toUpperCase()})`}
+              {printing ? t.preparing : `${t.print} (${fmt === 'a5x2' ? t.pair : fmt.toUpperCase()})`}
             </button>
             <a className="wps-btn" href={`${api}/label?format=a5`} target="_blank" rel="noreferrer">
               PDF A5
+            </a>
+            <a className="wps-btn" href={`${api}/label?format=a5x2`} target="_blank" rel="noreferrer">
+              {t.pair}
             </a>
             <a className="wps-btn" href={`${api}/label?format=a6`} target="_blank" rel="noreferrer">
               A6
@@ -940,6 +945,6 @@ export function ShippingPanel({ className, styles }: ShippingPanelProps = {}) {
 }
 
 export { BulkShipping, type BulkShippingProps } from './bulk'
-export { AddressSearch, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, LabelHelp, type LabelHelpProps, EmailTemplateNotice, SettingSelect, type AddressSearchProps, type EmailPreviewProps, type EmailTemplateNoticeProps, type SettingSelectProps } from './settingsFields'
+export { AddressSearch, CarrierSwitches, type CarrierSwitchesProps, CarrierTools, type CarrierToolsProps, ColorField, EmailPreview, LabelHelp, type LabelHelpProps, EmailTemplateNotice, SettingSelect, SharedSender, type SharedSenderProps, type AddressSearchProps, type EmailPreviewProps, type EmailTemplateNoticeProps, type SettingSelectProps } from './settingsFields'
 
 export default ShippingPanel

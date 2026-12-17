@@ -203,6 +203,12 @@ export type SettingField = {
   env?: string
   default?: string | number | boolean
   required?: boolean
+  /**
+   * The same thing is already entered once for the whole shop (the sender address on the general
+   * tab of the settings screen): when this field is empty, that value is used. Names the part of
+   * the shop's address it takes.
+   */
+  shared?: 'name' | 'street' | 'postalCode' | 'city' | 'contact' | 'phone' | 'email'
   help?: { sl: string; en: string }
 }
 
@@ -263,6 +269,31 @@ export function settingsFromEnv(carrier: Pick<Carrier, 'settings'>, env: Record<
       continue
     }
     out[f.name] = f.type === 'number' ? Number(raw) : f.type === 'checkbox' ? /^(1|true|yes|on)$/i.test(raw) : raw
+  }
+  return out
+}
+
+/** Name of the switch on a carrier's settings: "use the shop's sender address" (on unless saved as false). */
+export const USE_SHOP_SENDER = 'useShopSender'
+
+/** Does the carrier take its sender address from the shop's? True unless switched off; false for a carrier with no `shared` settings. */
+export const usesShopSender = (carrier: Pick<Carrier, 'settings'>, saved: Record<string, unknown> | null | undefined): boolean =>
+  carrier.settings.some((f) => f.shared) && saved?.[USE_SHOP_SENDER] !== false
+
+/**
+ * Fills the settings a carrier shares with the shop (`shared` fields) from the shop's own address.
+ * By default only where the carrier's setting is still empty; with `prefer` the shop's value wins
+ * wherever the shop has one (the carrier's own value is then only a fallback).
+ */
+export function fillShared(carrier: Pick<Carrier, 'settings'>, settings: CarrierSettings, shop: Record<string, unknown> | null | undefined, opts?: { prefer?: boolean }): CarrierSettings {
+  if (!shop) return settings
+  const out = { ...settings }
+  for (const f of carrier.settings) {
+    if (!f.shared) continue
+    const own = out[f.name]
+    const fromShop = shop[f.shared]
+    const has = fromShop !== undefined && fromShop !== null && fromShop !== ''
+    if (has && (opts?.prefer || own === undefined || own === null || own === '')) out[f.name] = fromShop
   }
   return out
 }

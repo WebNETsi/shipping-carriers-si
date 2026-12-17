@@ -1,4 +1,4 @@
-import { C as Carrier, P as PickupPoint } from '../types-BX1N5-0j.js';
+import { C as Carrier, P as PickupPoint } from '../types-BCJxwgan.js';
 
 /**
  * Delivery options and prices for a cart.

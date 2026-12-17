@@ -1,5 +1,5 @@
 import type { Endpoint, PayloadRequest } from 'payload'
-import { mergeSettings, settingsFromEnv, type Carrier, type CarrierSettings, type SettingField } from '../index'
+import { fillShared, mergeSettings, settingsFromEnv, USE_SHOP_SENDER, usesShopSender, type Carrier, type CarrierSettings, type SettingField } from '../index'
 import { createLimiter } from './checkout'
 import { localeOf, msg } from './messages'
 import { SECRET_MASK } from './secrets'
@@ -25,7 +25,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const empty = (v: unknown) => v === undefined || v === null || v === ''
 const real = (f: SettingField) => f.type !== 'addressSearch'
 
-export type FieldHint = { source: 'code' | 'env' | 'default'; value?: string }
+export type FieldHint = { source: 'code' | 'env' | 'general' | 'default'; value?: string }
 
 export type CarrierStatus = {
   id: string
@@ -42,17 +42,32 @@ export type CarrierStatus = {
 }
 
 /** Required settings without a value, in the carrier's own order. */
-const missingOf = (carrier: Carrier, s: CarrierSettings) =>
-  carrier.settings.filter((f) => real(f) && f.required && (empty(s[f.name]) || (f.type === 'number' && !Number(s[f.name])))).map((f) => ({ name: f.name, label: f.label }))
+const SHOP_FIELD: Record<string, { sl: string; en: string }> = {
+  name: { sl: 'naziv', en: 'name' },
+  street: { sl: 'ulica in hišna številka', en: 'street and number' },
+  postalCode: { sl: 'poštna številka', en: 'postal code' },
+  city: { sl: 'kraj', en: 'city' },
+  contact: { sl: 'kontaktna oseba', en: 'contact person' },
+  phone: { sl: 'telefon', en: 'phone' },
+  email: { sl: 'e-pošta', en: 'e-mail' },
+}
+
+/** Required settings without a value, in the carrier's own order. With `shop`, a missing sender field points at the general tab, where it is entered. */
+const missingOf = (carrier: Carrier, s: CarrierSettings, shop = false) =>
+  carrier.settings
+    .filter((f) => real(f) && f.required && (empty(s[f.name]) || (f.type === 'number' && !Number(s[f.name]))))
+    .map((f) => ({ name: f.name, label: shop && f.shared ? { sl: `Splošno → Naslov pošiljatelja: ${SHOP_FIELD[f.shared].sl}`, en: `General → Sender address: ${SHOP_FIELD[f.shared].en}` } : f.label }))
 
 async function describe(o: ResolvedOptions, req: PayloadRequest, carrier: Carrier, saved: Doc): Promise<CarrierStatus> {
   const { values, problem } = decryptScreen(carrier, (saved?.[carrier.id] ?? {}) as Doc, req)
-  const { enabled: flag, ...screen } = values
+  const { enabled: flag, [USE_SHOP_SENDER]: _useShop, ...screen } = values
   const fromEnv = settingsFromEnv(carrier)
   const fromCode = ((await o.carrierSettings?.({ req, carrier })) ?? {}) as CarrierSettings
-  const settings = mergeSettings(mergeSettings(fromEnv, screen), fromCode)
+  const shop = (saved?.general?.sender ?? {}) as Doc
+  const useShop = usesShopSender(carrier, values)
+  const settings = mergeSettings(fillShared(carrier, mergeSettings(fromEnv, screen), shop, { prefer: useShop }), fromCode)
   const enabled = (flag ?? enabledByDefault(o, carrier.id)) !== false
-  const missing = missingOf(carrier, settings)
+  const missing = missingOf(carrier, settings, useShop)
   let test: boolean | null = null
   if (!missing.length && carrier.isConfigured(settings)) {
     try {
@@ -69,6 +84,7 @@ async function describe(o: ResolvedOptions, req: PayloadRequest, carrier: Carrie
     if (!empty(fromCode[f.name])) hints[f.name] = { source: 'code', value: show(fromCode[f.name]) }
     else if (!empty(screen[f.name])) continue
     else if (f.env && !empty(process.env[f.env])) hints[f.name] = { source: 'env', value: show(process.env[f.env]) }
+    else if (f.shared && !empty(shop[f.shared])) hints[f.name] = { source: 'general', value: show(shop[f.shared]) }
     else if (!empty(f.default)) hints[f.name] = { source: 'default', value: show(f.default) }
   }
   return { id: carrier.id, name: carrier.name, enabled, configured: !missing.length && carrier.isConfigured(settings), test, missing, ...(problem ? { problem } : {}), hints }
@@ -109,7 +125,7 @@ export function carrierCheckEndpoint(o: ResolvedOptions, staff: Staff): Endpoint
 
       const saved = await loadSettings(o, req)
       const { values } = decryptScreen(carrier, (saved?.[carrier.id] ?? {}) as Doc, req)
-      const { enabled: _flag, ...screen } = values
+      const { enabled: _flag, [USE_SHOP_SENDER]: savedUseShop, ...screen } = values
       // The form as it stands wins over what is saved; an untouched secret (the mask) keeps the saved one.
       const form = body.values && typeof body.values === 'object' ? (body.values as Doc) : {}
       for (const f of carrier.settings) {
@@ -119,10 +135,12 @@ export function carrierCheckEndpoint(o: ResolvedOptions, staff: Staff): Endpoint
         if (empty(v)) delete screen[f.name]
         else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') screen[f.name] = typeof v === 'string' ? v.slice(0, 500) : v
       }
-      let settings = mergeSettings(settingsFromEnv(carrier), screen)
+      // The switch as it stands in the form, else as saved.
+      const useShop = usesShopSender(carrier, { [USE_SHOP_SENDER]: USE_SHOP_SENDER in form ? form[USE_SHOP_SENDER] : savedUseShop })
+      let settings = fillShared(carrier, mergeSettings(settingsFromEnv(carrier), screen), saved?.general?.sender, { prefer: useShop })
       settings = mergeSettings(settings, await o.carrierSettings?.({ req, carrier }))
 
-      const missing = missingOf(carrier, settings)
+      const missing = missingOf(carrier, settings, useShop)
       if (missing.length || !carrier.isConfigured(settings)) {
         const names = missing.map((m) => m.label[sl ? 'sl' : 'en']).join(', ')
         return json({ ok: false, missing, message: (sl ? 'Manjkajo podatki' : 'Missing') + (names ? `: ${names}` : '.') })

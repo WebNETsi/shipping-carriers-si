@@ -2,6 +2,9 @@ export { ShippingError, ShippingValidationError } from './errors'
 export {
   DELIVERY_STATES,
   FINAL_DELIVERY_STATES,
+  fillShared,
+  USE_SHOP_SENDER,
+  usesShopSender,
   hasRequired,
   mergeSettings,
   settingsFromEnv,
@@ -26,7 +29,7 @@ export {
   type ShipmentRequest,
 } from './types'
 export { phoneInternational, phoneNational, splitStreet } from './address'
-export { convertLabel, isPdf, LABEL_FORMATS, labelFormat, pdfPageCount, toA4Sheet, toA5, type LabelFormat } from './labels'
+export { convertLabel, isPdf, LABEL_FORMATS, labelFormat, pdfPageCount, toA4Sheet, toA5, toA5Pair, type LabelFormat } from './labels'
 export {
   buildTrackingEmail,
   TRACKING_EMAIL_LOCALES,

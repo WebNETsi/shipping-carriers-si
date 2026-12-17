@@ -173,7 +173,7 @@ describe('shippingPlugin config', () => {
     expect(general[0].validate('dpd')).toBe(true)
     expect(general[0].validate('gls')).toMatch(/posta, dpd, expressone/)
     expect(general[0].admin.components.Field.clientProps.options).toEqual([{ label: 'Pošta Slovenije', value: 'posta' }, { label: 'DPD', value: 'dpd' }, { label: 'Express One', value: 'expressone' }])
-    expect(general[1].fields[0].admin.components.Field.clientProps.options.map((x: any) => x.value)).toEqual(['a5', 'a6', 'a4'])
+    expect(general[1].fields[0].admin.components.Field.clientProps.options.map((x: any) => x.value)).toEqual(['a5', 'a5x2', 'a6', 'a4'])
     // The sender address has a search box (GURS) that fills the three fields beside it.
     const sender = general.find((x: any) => x.name === 'sender')
     expect(sender.fields[1]).toMatchObject({ name: 'addressSearch', type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#AddressSearch' } } } })
@@ -819,6 +819,69 @@ describe('settings screen tools', () => {
     // Removed in the form → back to the typed URL; a file that no longer exists changes nothing.
     expect(await call({ email: { logo: null } })).toContain('src="https://old.example/typed.png"')
     expect(await call({ email: { logo: 99 } })).toContain('src="https://old.example/typed.png"')
+  })
+})
+
+describe('settings shared with the shop', () => {
+  it('a carrier\u2019s own sender address may stay empty: the address on the general tab is used, and the screen says so', async () => {
+    const f = fakeCarrier('fake')
+    f.carrier.settings.push({ name: 'senderName', type: 'text', shared: 'name', env: 'FAKE_SENDER_NAME', required: true, label: { sl: 'Pošiljatelj — naziv', en: 'Sender — name' } }, { name: 'senderCity', type: 'text', shared: 'city', required: true, label: { sl: 'Pošiljatelj — kraj', en: 'Sender — city' } })
+    f.carrier.isConfigured = (s: any) => Boolean(s.key && s.senderName && s.senderCity)
+    const shop = { name: 'Trgovina d.o.o.', street: 'Testna ulica 5', postalCode: '1000', city: 'Ljubljana' }
+    const status = async (h: any) => (await (await h.config.endpoints.find((e: any) => e.path === '/shipping/carrier-status').handler({ user: { id: 1 }, payload: h.payload, url: 'http://x', i18n: { language: 'sl' } })).json()).carriers[0]
+
+    // Nothing on the carrier's tab, nothing on the general tab → the carrier is not ready.
+    const bare = harness({ carriers: [f.carrier], global: KEY })
+    expect(await status(bare)).toMatchObject({ configured: false, missing: [{ name: 'senderName' }, { name: 'senderCity' }] })
+    expect((await bare.call('get', '/:id/shipping')).body.configured).toBe(false)
+
+    // The shop's address fills both; the carrier works and the empty fields say where the value comes from.
+    const h = harness({ carriers: [f.carrier], global: { ...KEY, general: { sender: shop } } })
+    expect(await status(h)).toMatchObject({ configured: true, missing: [], hints: { senderName: { source: 'general', value: 'Trgovina d.o.o.' }, senderCity: { source: 'general', value: 'Ljubljana' } } })
+    await h.call('get', '/:id/shipping')
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ senderName: 'Trgovina d.o.o.', senderCity: 'Ljubljana' })
+
+    // "Use the address from the general tab" is on unless switched off: the shop's address then wins over the carrier's own.
+    const both = harness({ carriers: [f.carrier], global: { fake: { key: 'k', senderCity: 'Kranj' }, general: { sender: shop } } })
+    await both.call('get', '/:id/shipping')
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ senderName: 'Trgovina d.o.o.', senderCity: 'Ljubljana' })
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).not.toHaveProperty('useShopSender')
+    // ... and with no address on the general tab, the carrier's own still works, and what is missing points at the general tab.
+    const gap = harness({ carriers: [f.carrier], global: { fake: { key: 'k', senderCity: 'Kranj' } } })
+    expect((await status(gap)).missing).toEqual([{ name: 'senderName', label: { sl: 'Splošno → Naslov pošiljatelja: naziv', en: 'General → Sender address: name' } }])
+    // The connection check goes by the switch as it stands in the form.
+    const check = async (values: any) => (await (await both.config.endpoints.find((e: any) => e.path === '/shipping/carrier-check').handler({ user: { id: 1 }, payload: both.payload, url: 'http://x', i18n: { language: 'sl' }, json: async () => ({ carrier: 'fake', values }) })).json())
+    await check({ useShopSender: false })
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ senderCity: 'Kranj' })
+    await check({})
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ senderCity: 'Ljubljana' })
+
+    // Switched off: a value entered for the carrier itself wins; so does its environment variable.
+    const own = harness({ carriers: [f.carrier], global: { fake: { key: 'k', senderCity: 'Kranj', useShopSender: false }, general: { sender: shop } } })
+    vi.stubEnv('FAKE_SENDER_NAME', 'Iz okolja d.o.o.')
+    await own.call('get', '/:id/shipping')
+    expect(f.calls.filter((c) => c.method === 'connect').at(-1)!.args[0]).toMatchObject({ senderName: 'Iz okolja d.o.o.', senderCity: 'Kranj' })
+    expect((await status(own)).hints.senderName).toEqual({ source: 'env', value: 'Iz okolja d.o.o.' })
+    vi.unstubAllEnvs()
+
+    // On the screen: a switch (on by default) in front of the carrier's sender fields, and the part that hides them while it is on.
+    // No Payload condition on the fields: a condition would drop what was entered there.
+    const tab = h.config.globals.at(-1).fields[1].tabs[1].fields
+    const at = tab.findIndex((x: any) => x.name === 'useShopSender')
+    expect(tab[at]).toMatchObject({ type: 'checkbox', defaultValue: true })
+    expect(tab[at + 1]).toMatchObject({ type: 'ui', admin: { components: { Field: { path: '@webnetsi/shipping-carriers/payload/client#SharedSender', clientProps: { carrier: 'fake', toggle: 'useShopSender', hide: ['senderName', 'senderCity'] } } } } })
+    expect(tab[at + 2].name).toBe('senderName')
+    expect(tab.find((x: any) => x.name === 'senderCity').admin.condition).toBeUndefined()
+    expect(tab.find((x: any) => x.name === 'senderCity').admin.description.sl).toContain('Prazno = vrednost z zavihka Splošno')
+    expect(tab[0].admin.components.Field.clientProps.fields).toContain('useShopSender')
+    // A carrier without a sender address of its own gets no switch.
+    expect(harness({ carriers: [fakeCarrier('plain').carrier], global: KEY }).config.globals.at(-1).fields[1].tabs[1].fields.some((x: any) => x.name === 'useShopSender')).toBe(false)
+    // The general tab explains every field of the shop's address and has the e-mail carriers ask for.
+    const sender = h.config.globals.at(-1).fields[1].tabs[0].fields.find((x: any) => x.name === 'sender')
+    const parts = sender.fields.flatMap((x: any) => x.fields ?? [x]).filter((x: any) => x.type === 'text')
+    expect(parts.map((x: any) => x.name)).toEqual(['name', 'contact', 'street', 'postalCode', 'city', 'phone', 'email'])
+    expect(parts.every((x: any) => x.admin?.description?.sl && x.admin?.description?.en)).toBe(true)
+    expect(sender.admin.description.sl).toContain('Vpišete ga enkrat')
   })
 })
 

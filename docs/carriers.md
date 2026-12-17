@@ -115,9 +115,11 @@ EXPRESSONE_API_KEY=… npx shipping-carriers expressone-test
 
 It verifies the key, counts the pickup points, then creates a shipment, fetches its label with `skipimport` — which, per the documentation, returns the label *without* committing — and cancels the uncommitted shipment. An uncommitted shipment is never collected. The label is saved to `./expressone-test/`. If the cancel is refused, the command says so and prints the shipment id.
 
+**Confirmed on 17 December 2026** (connection check and the dry run above, against the live service): the address `https://api.expressone.si/` and the API key; the list of pickup points (815 that accept deliveries); creating a shipment; the label through `skipimport`; cancelling the uncommitted shipment. The label is **A6 landscape** (148 × 105 mm) — the A5, 2× A5 and 4× A4 layouts turn it a quarter so it fills the space.
+
 **Still to verify with the account:**
 
-1. Run the dry run above; compare the saved label with one from the portal.
+1. Compare the label the dry run saved with one from the portal.
 2. Create the first real shipment from an order and check that the tracking number on the order is the number printed on the label.
 3. Ask Express One for the public tracking link and enter it in the settings — until then the tracking e-mail shows the number without a button.
 4. Request a pickup and check the returned document.
@@ -134,8 +136,8 @@ MyGLS API, from GLS's *MyGLS API* documentation (ver. 25.12.11 — the current o
 | `user`, `pass` | `GLS_USER`, `GLS_PASS` | required — the MyGLS login (e-mail and password) |
 | `clientNumber` | `GLS_CLIENT_NUMBER` | required — the client number GLS assigned |
 | `country` | `GLS_COUNTRY` | `SI` (mygls.si, default) or `HR` (mygls.hr) |
-| `senderName`, `senderStreet`, `senderPostalCode`, `senderCity` | `GLS_SENDER_…` | required — where GLS collects the parcels; printed on the label |
-| `senderContact`, `senderPhone`, `senderEmail` | `GLS_SENDER_…` | optional |
+| `senderName`, `senderStreet`, `senderPostalCode`, `senderCity` | `GLS_SENDER_…` | required — where GLS collects the parcels; printed on the label. By default the shop's sender address from the Splošno tab is used and these fields are hidden (switch `useShopSender`, see [settings.md](settings.md)) |
+| `senderContact`, `senderPhone`, `senderEmail` | `GLS_SENDER_…` | optional; taken from the shop's sender address the same way |
 | `labelType` | `GLS_LABEL_TYPE` | `ShipItThermoPdf` (100 × 150 mm, default) or `Thermo` (the older 85 × 85 mm) |
 | `trackingUrlTemplate` | `GLS_TRACKING_URL` | `{number}` = parcel number; **no default** — see below |
 | `baseUrl` | `GLS_API_URL` | override the server |

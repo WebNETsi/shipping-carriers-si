@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 — 2026-12-17
+
+- **One sender address for the shop**: carriers with a sender address of their own (GLS) get a switch, **Uporabi naslov pošiljatelja z zavihka Splošno**, on by default. While it is on, the carrier uses the shop's address from the Splošno tab, shows it under the switch, and its own sender fields are hidden. Switch it off to enter a separate address for that carrier (a field left empty there still takes the shop's value). The hidden fields stay in the form, so nothing typed there is lost. With the switch on and no address on the Splošno tab, the carrier's own fields or `GLS_SENDER_…` variables still work. **Changed from 0.2.0:** where both are filled in, the Splošno address now wins until the switch is turned off. For carrier authors: `shared` on a setting field, `fillShared()`, `usesShopSender()`.
+- **Sender address on the Splošno tab**: every field says what it is for and which carrier needs it, the needed ones carry a star, and there is a new **E-pošta** field (GLS sender e-mail, DPD return collections). The section is now called "Naslov pošiljatelja" — it is used for pickup orders, GLS labels and returns alike.
+- Upgrade: two new database columns (the switch, the sender e-mail) and one new admin component (`SharedSender`) — run `payload generate:importmap` and let the schema update (dev push or a migration).
+- **New label format `a5x2`**: two A5 labels side by side on one A4 sheet (landscape), for A4 sheets with two A5 stickers. Choose it on Splošno → Format nalepke; the order panel has a "2× A5 na A4" button, and printing for several orders fills the sheets two by two. A single label takes the left half, so the sheet can be turned round and used again. `a5` is unchanged (one label per A5 page). No database change. `toA5Pair()` for use from code.
+- Express One: the dry run (`expressone-test`) passed against the live service on 17 December 2026 — key, pickup points, create, label, cancel. A committed shipment, delivery status and pickup orders are still unverified.
+- **Landscape labels fill the page**: Express One's label is A6 landscape; in the A5, 2× A5 and 4× A4 layouts it used to sit small in the middle of a portrait space. Such a label is now turned a quarter and enlarged to fit. Portrait labels (Pošta, DPD, GLS) are laid out as before.
+- Carrier switches: a carrier with missing details shows only the count ("Manjkajo podatki (7)"), so the boxes keep one size; the field names are in the tooltip and on the carrier's tab.
+
 ## 0.2.0 — 2026-12-17
 
 Labels, several orders at once, delivery status, returns. None of the carrier calls below has run against a live carrier yet — they follow the carriers' documentation and are tested against fakes ([docs/carriers.md](docs/carriers.md)).

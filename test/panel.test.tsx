@@ -178,7 +178,7 @@ describe('ShippingPanel', () => {
     expect(text()).toContain('DPD Home · 2400 g · 2 paketov')
     expect(button('Natisni nalepko (A5)')).toBeTruthy()
     expect([...host.querySelectorAll('a.wps-btn')].map((a) => a.getAttribute('href'))).toEqual([
-      '/api/orders/7/shipping/label?format=a5', '/api/orders/7/shipping/label?format=a6', '/api/orders/7/shipping/label?format=a4', state.trackingUrl,
+      '/api/orders/7/shipping/label?format=a5', '/api/orders/7/shipping/label?format=a5x2', '/api/orders/7/shipping/label?format=a6', '/api/orders/7/shipping/label?format=a4', state.trackingUrl,
     ])
     expect(host.querySelector('a.wps-link')!.getAttribute('href')).toBe('/api/orders/7/shipping/email-preview')
     expect(text()).toContain('na janez@example.com')

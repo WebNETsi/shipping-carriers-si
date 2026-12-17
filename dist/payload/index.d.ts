@@ -1,9 +1,9 @@
 import * as payload from 'payload';
 import { PayloadRequest, Plugin, Endpoint, Payload, Field, CollectionConfig, GlobalConfig } from 'payload';
 import { CarrierRates, GeocodedAddress, Cart, PickupPointWithDistance, LatLng, DeliveryOption } from '../checkout/index.js';
-import { C as Carrier, c as CarrierClient, A as Address, d as CarrierSettings, a as ShipmentRequest, e as CarrierShipment, T as TrackingStatus, D as DeliveryState, h as ReturnResult, P as PickupPoint } from '../types-BX1N5-0j.js';
+import { C as Carrier, c as CarrierClient, A as Address, d as CarrierSettings, a as ShipmentRequest, e as CarrierShipment, T as TrackingStatus, D as DeliveryState, h as ReturnResult, P as PickupPoint } from '../types-BCJxwgan.js';
 import { E as EmailBrand, e as TrackingEmailTextOverrides, L as LabelStore } from '../labelStore-DCHn5Bn9.js';
-import { a as LabelFormat } from '../labels-C2Nlp_IH.js';
+import { a as LabelFormat } from '../labels-C0qFysjs.js';
 
 type Doc = Record<string, any>;
 /** What `mapOrder` tells the plugin about an order. Everything is a default the staff can still change in the form. */

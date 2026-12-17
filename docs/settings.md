@@ -7,7 +7,7 @@ The plugin adds a Payload **global** — *Nastavitve dostave* / *Shipping settin
 | Tab | Fields |
 |---|---|
 | *(above the tabs)* | A switch per carrier |
-| **Splošno** (General) | Default carrier · label format (a5 / a6 / a4) · margin around the label · sender address (used when ordering a courier pickup) |
+| **Splošno** (General) | Default carrier · label format (a5 / a5x2 / a6 / a4) · margin around the label · the shop's sender address (pickup orders, GLS labels, returns) |
 | **One tab per carrier** | "Use this carrier" switch + that carrier's settings — see [carriers.md](carriers.md) — and its checkout price lists (door, pickup point) — see [checkout.md](checkout.md) |
 | **E-pošta** (E-mail) | Brand name, shop URL, logo (media library or URL) and width, support e-mail, font, colours, corner radius, footer lines, From / Reply-To / BCC · a live preview of the tracking e-mail |
 
@@ -35,7 +35,7 @@ The sender address (and GLS's sender address) has an address search above it, ba
 
 Each carrier's tab starts with a small panel:
 
-- **Status** — "Pripravljen" (ready), "Manjkajo podatki: …" (naming the missing required fields) or a note that a password must be entered again after the encryption key changed. The switch above the tabs shows the same. The status is for the *saved* settings.
+- **Status** — "Pripravljen" (ready), "Manjkajo podatki: …" (naming the missing required fields) or a note that a password must be entered again after the encryption key changed. The switch above the tabs shows the same in short (for missing details only the count). The status is for the *saved* settings.
 - **Testno okolje** — a warning while the carrier points at its test server.
 - **Preveri povezavo** — tries the credentials as they stand in the form, unsaved entries included, against the carrier (the same harmless call as `shipping-carriers check`) and shows the carrier's answer or error. Nothing is saved or shipped.
 
@@ -50,7 +50,19 @@ For every single setting, the first that has a value wins:
 1. `carrierSettings` in the plugin options (code — for multi-tenant projects)
 2. the settings screen
 3. the environment variable (names in [.env.example](../.env.example))
-4. the carrier's default
+4. for a carrier's sender address: the shop's sender address on the Splošno tab — so it is entered once, not per carrier (see below: while the carrier's switch is on, this one comes first)
+5. the carrier's default
+
+### The shop's sender address
+
+**Splošno → Naslov pošiljatelja** holds the shop's (or warehouse's) address: name, contact person, street with house number, postal code, city, phone, e-mail. It is used for courier pickup orders, as the sender on GLS labels, and as the address returns come back to (DPD collections need the house number and the phone). Each field explains itself on the screen.
+
+A carrier with a sender address of its own (GLS) has the switch **Uporabi naslov pošiljatelja z zavihka Splošno** (`useShopSender`, on by default):
+
+- **on** — the shop's address is used, shown under the switch, and the carrier's own sender fields are hidden. Where the shop's address has no value, the carrier's own field or environment variable still fills in.
+- **off** — the carrier's own fields are shown and win; a field left empty takes the shop's value.
+
+`carrierSettings` from code wins in both cases. The fields are hidden with CSS, not a Payload condition, so what was typed there survives switching back and forth.
 
 So an existing project keeps working from `.env`, and each field entered on the screen takes over from its variable. An **empty field means "use the variable"** — to stop using a carrier, untick its switch rather than emptying the fields.
 

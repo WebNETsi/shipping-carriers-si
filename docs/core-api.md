@@ -93,7 +93,7 @@ Carriers return A6. Convert locally:
 await convertLabel(a6, 'a5')                 // A6 centred on an A5 landscape page — for A5 label sheets
 await convertLabel(a6, 'a4')                 // up to 4 labels per A4 page
 await convertLabel(a6, 'a6')                 // unchanged
-toA5(pdf, marginMm), toA4Sheet(pdf, marginMm), pdfPageCount(pdf), isPdf(buf)
+toA5(pdf, marginMm), toA5Pair(pdf, marginMm), toA4Sheet(pdf, marginMm), pdfPageCount(pdf), isPdf(buf)
 ```
 
 For carriers with `capabilities.storeLabel` keep the PDF from `create`: `fileLabelStore(dir)` is a ready-made folder store, or implement `LabelStore` (`save(key, pdf)`, `load(key)`).

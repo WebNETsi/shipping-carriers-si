@@ -2,7 +2,7 @@ import {
   hasRequired,
   phoneInternational,
   splitStreet
-} from "../../chunk-3LUY73VV.js";
+} from "../../chunk-B7HJZH4H.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -398,14 +398,14 @@ var gls = () => {
       { name: "pass", type: "secret", env: "GLS_PASS", required: true, label: { sl: "Geslo", en: "Password" } },
       { name: "clientNumber", type: "number", env: "GLS_CLIENT_NUMBER", required: true, label: { sl: "\u0160tevilka stranke (Client Number)", en: "Client number" } },
       { name: "country", type: "select", env: "GLS_COUNTRY", default: "SI", label: { sl: "Dr\u017Eava ra\u010Duna", en: "Account country" }, options: [{ label: "Slovenija (mygls.si)", value: "SI" }, { label: "Hrva\u0161ka (mygls.hr)", value: "HR" }] },
-      { name: "senderName", type: "text", env: "GLS_SENDER_NAME", required: true, label: { sl: "Po\u0161iljatelj \u2014 naziv", en: "Sender \u2014 name" }, help: { sl: "Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.", en: "Where GLS collects the parcels. Printed on the label." } },
+      { name: "senderName", type: "text", shared: "name", env: "GLS_SENDER_NAME", required: true, label: { sl: "Po\u0161iljatelj \u2014 naziv", en: "Sender \u2014 name" }, help: { sl: "Naslov, kjer GLS prevzame pakete. Natisnjen je na nalepki.", en: "Where GLS collects the parcels. Printed on the label." } },
       { name: "senderSearch", type: "addressSearch", label: { sl: "Poi\u0161\u010Di naslov po\u0161iljatelja", en: "Find the sender address" }, targets: { street: "senderStreet", postalCode: "senderPostalCode", city: "senderCity" } },
-      { name: "senderStreet", type: "text", env: "GLS_SENDER_STREET", required: true, label: { sl: "Po\u0161iljatelj \u2014 ulica in hi\u0161na \u0161tevilka", en: "Sender \u2014 street and house number" } },
-      { name: "senderPostalCode", type: "text", env: "GLS_SENDER_POSTAL_CODE", required: true, label: { sl: "Po\u0161iljatelj \u2014 po\u0161tna \u0161tevilka", en: "Sender \u2014 postal code" } },
-      { name: "senderCity", type: "text", env: "GLS_SENDER_CITY", required: true, label: { sl: "Po\u0161iljatelj \u2014 kraj", en: "Sender \u2014 city" } },
-      { name: "senderContact", type: "text", env: "GLS_SENDER_CONTACT", label: { sl: "Po\u0161iljatelj \u2014 kontaktna oseba", en: "Sender \u2014 contact person" } },
-      { name: "senderPhone", type: "text", env: "GLS_SENDER_PHONE", label: { sl: "Po\u0161iljatelj \u2014 telefon", en: "Sender \u2014 phone" } },
-      { name: "senderEmail", type: "text", env: "GLS_SENDER_EMAIL", label: { sl: "Po\u0161iljatelj \u2014 e-po\u0161ta", en: "Sender \u2014 e-mail" } },
+      { name: "senderStreet", type: "text", shared: "street", env: "GLS_SENDER_STREET", required: true, label: { sl: "Po\u0161iljatelj \u2014 ulica in hi\u0161na \u0161tevilka", en: "Sender \u2014 street and house number" } },
+      { name: "senderPostalCode", type: "text", shared: "postalCode", env: "GLS_SENDER_POSTAL_CODE", required: true, label: { sl: "Po\u0161iljatelj \u2014 po\u0161tna \u0161tevilka", en: "Sender \u2014 postal code" } },
+      { name: "senderCity", type: "text", shared: "city", env: "GLS_SENDER_CITY", required: true, label: { sl: "Po\u0161iljatelj \u2014 kraj", en: "Sender \u2014 city" } },
+      { name: "senderContact", type: "text", shared: "contact", env: "GLS_SENDER_CONTACT", label: { sl: "Po\u0161iljatelj \u2014 kontaktna oseba", en: "Sender \u2014 contact person" } },
+      { name: "senderPhone", type: "text", shared: "phone", env: "GLS_SENDER_PHONE", label: { sl: "Po\u0161iljatelj \u2014 telefon", en: "Sender \u2014 phone" } },
+      { name: "senderEmail", type: "text", shared: "email", env: "GLS_SENDER_EMAIL", label: { sl: "Po\u0161iljatelj \u2014 e-po\u0161ta", en: "Sender \u2014 e-mail" } },
       { name: "labelType", type: "select", env: "GLS_LABEL_TYPE", default: "ShipItThermoPdf", label: { sl: "Vrsta nalepke", en: "Label type" }, options: [{ label: "ShipIt 100 \xD7 150 mm", value: "ShipItThermoPdf" }, { label: "Thermo 85 \xD7 85 mm (starej\u0161a)", value: "Thermo" }] },
       { name: "trackingUrlTemplate", type: "text", env: "GLS_TRACKING_URL", label: { sl: "Povezava za sledenje", en: "Tracking link" }, help: { sl: "Uporabite {number} za \u0161tevilko paketa. GLS uradne oblike povezave ni potrdil \u2014 preizkusite jo s pravo \u0161tevilko paketa, npr. https://gls-group.com/SI/sl/sledenje-posiljk/?match={number}. Brez nje e-po\u0161ta nima gumba za sledenje.", en: "Use {number} for the parcel number. GLS has not confirmed an official link \u2014 test it with a real parcel number first. Without it the e-mail has no tracking button." } },
       { name: "baseUrl", type: "text", env: "GLS_API_URL", label: { sl: "URL servisa (neobvezno)", en: "Service URL (optional)" } }

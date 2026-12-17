@@ -12,7 +12,7 @@ import type { Doc, ResolvedOptions } from './types'
 /**
  * Endpoints added to the orders collection on top of the basic ones:
  *
- *   GET  /shipping/labels?ids=1,2,3     the labels of several orders as one PDF (&format=a5|a6|a4)
+ *   GET  /shipping/labels?ids=1,2,3     the labels of several orders as one PDF (&format=a5|a5x2|a6|a4)
  *   GET  /shipping/test-label           a sample label, to check printer and paper (&format=…&margin=…)
  *   POST /:id/shipping/status           ask the carrier where the parcel is, store the answer
  *   POST /shipping/status-sync          the same for every open shipment — for a cron job (Bearer secret) or staff
@@ -362,7 +362,7 @@ export function moreEndpoints(o: ResolvedOptions, h: MoreHelpers): Endpoint[] {
             {
               kind,
               from: { name: String(a.name ?? ''), name2: a.name2 || undefined, street: [a.street, a.houseNumber].filter(Boolean).join(' '), postalCode: String(a.postalCode ?? ''), city: String(a.city ?? ''), country: String(a.country || 'SI').toUpperCase(), phone: String(a.phone ?? ''), email: a.email || undefined },
-              to: shop ? { name: shop.name, street: shop.street, postalCode: shop.postalCode, city: shop.city, contact: shop.contact || undefined, phone: shop.phone || undefined } : undefined,
+              to: shop ? { name: shop.name, street: shop.street, postalCode: shop.postalCode, city: shop.city, contact: shop.contact || undefined, phone: shop.phone || undefined, email: shop.email || undefined } : undefined,
               weightGrams: Math.max(0, Math.round(Number(body.weightGrams) || Number(g.weightGrams) || Number(m.weightGrams) || 0)),
               parcels: Math.max(1, Math.round(Number(body.parcels) || 1)),
               reference: String(m.reference || `Vracilo ${order.id}`).slice(0, 30),

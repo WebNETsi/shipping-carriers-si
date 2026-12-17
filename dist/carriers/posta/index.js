@@ -1,11 +1,12 @@
 import {
   labelFormat,
-  toA5
-} from "../../chunk-RGBRMRDO.js";
+  toA5,
+  toA5Pair
+} from "../../chunk-G2Z4KIY6.js";
 import {
   hasRequired,
   phoneNational
-} from "../../chunk-3LUY73VV.js";
+} from "../../chunk-B7HJZH4H.js";
 import {
   ShippingError,
   ShippingValidationError
@@ -166,7 +167,7 @@ async function getPopis(cfg, guid, date) {
 // src/carriers/posta/config.ts
 var TEST_API_URL = "https://tstePortal.posta.si/Services/eSpremnica.Provider/WebApi/api/";
 var PRODUCTION_API_URL = "https://ePortal.posta.si/Services/eSpremnica.Provider/WebApi/api/";
-var isLabelFormat = (v) => v === "a5" || v === "a6" || v === "a4";
+var isLabelFormat = (v) => v === "a5" || v === "a5x2" || v === "a6" || v === "a4";
 function createConfig(o) {
   if (!o.user || !o.pass) throw new Error("posta-slovenije: user and pass are required.");
   if (!Number(o.komitentId) || !Number(o.pogodbaId)) throw new Error("posta-slovenije: komitentId and pogodbaId are required.");
@@ -441,7 +442,7 @@ async function labelPdf(cfg, guid, numbers, format, marginMm = 3) {
   const data = numbers.join(";");
   if (f === "a4") return getDocument(cfg, guid, data, { paperSize: "A4" });
   const a6 = await getDocument(cfg, guid, data, { paperSize: null });
-  return f === "a6" ? a6 : toA5(a6, marginMm);
+  return f === "a6" ? a6 : f === "a5x2" ? toA5Pair(a6, marginMm) : toA5(a6, marginMm);
 }
 
 // src/carriers/posta/index.ts

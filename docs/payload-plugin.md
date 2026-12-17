@@ -76,7 +76,7 @@ mapOrder: async ({ order, req }) => ({
 
 At the top of the order screen. Without a shipment it shows the form: carrier (when more than one is configured), service, weight, COD, and — only where the chosen carrier supports them — number of parcels, declared value, pickup point, dimensions, extra services. Services are filtered by destination (domestic / abroad).
 
-With a shipment: carrier, tracking number, label buttons (A5 / A6 / A4), tracking link, the tracking e-mail button, and cancel. Below, for carriers that have them: today's handover list and "order a pickup".
+With a shipment: carrier, tracking number, label buttons (A5 / 2× A5 on A4 / A6 / 4× on A4), tracking link, the tracking e-mail button, and cancel. Below, for carriers that have them: today's handover list and "order a pickup".
 
 Texts are Slovenian or English, following the admin language.
 
@@ -113,7 +113,7 @@ All under `/api/<collection>`, all behind `access`.
 | `GET /:id/shipping` | State, configured carriers with their services and options, form defaults |
 | `POST /:id/shipping` | Create. Body: `carrier, service, weightGrams, parcels, codAmount, declaredValue, options[], pickupPointId, dimensionsCm, note, notifyEmail, addressee{}`. 200 created · 202 still processing · 400 invalid (`problems[]`) · 409 already has a shipment · 422 carrier refused · 502 carrier unreachable |
 | `POST /:id/shipping/refresh` | Ask again after a 202 |
-| `GET /:id/shipping/label?format=a5\|a6\|a4` | The label PDF |
+| `GET /:id/shipping/label?format=a5\|a5x2\|a6\|a4` | The label PDF |
 | `POST /:id/shipping/cancel` | Cancel at the carrier and clear the tracking fields |
 | `POST /:id/shipping/send-tracking` | Send the tracking e-mail (with `email` or `sendTracking`) |
 | `GET /:id/shipping/email-preview?locale=` | The e-mail as HTML, nothing sent (with `email`) |

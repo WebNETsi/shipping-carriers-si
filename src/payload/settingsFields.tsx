@@ -50,7 +50,7 @@ type Status = {
   test: boolean | null
   missing: { name: string; label: { sl: string; en: string } }[]
   problem?: string
-  hints: Record<string, { source: 'code' | 'env' | 'default'; value?: string }>
+  hints: Record<string, { source: 'code' | 'env' | 'general' | 'default'; value?: string }>
 }
 
 /** Carrier status from the server (saved settings), fetched once and shared by the switches and the tabs. */
@@ -209,7 +209,7 @@ export function AddressSearch(props: AddressSearchProps & { field?: any; path?: 
   }
 
   return (
-    <div className="field-type text wps-address-search" style={{ position: 'relative', marginBottom: 'var(--base)' }}>
+    <div className="field-type text wps-address-search" data-wps-path={own} style={{ position: 'relative', marginBottom: 'var(--base)' }}>
       <label className="field-label" htmlFor={id}>
         {pickLabel(props.label, String(i18n?.language ?? 'sl')) || t.label}
       </label>
@@ -642,7 +642,9 @@ function CarrierSwitch({ id, name, checked, lang, status }: { id: string; name: 
         <span className="wps-sw" aria-hidden="true" />
         <span>
           {name}
-          <small data-state={!checked ? 'off' : !status ? 'on' : status.problem || !status.configured ? 'todo' : 'ready'}>{switchText(checked, status, lang)}</small>
+          <small data-state={!checked ? 'off' : !status ? 'on' : status.problem || !status.configured ? 'todo' : 'ready'} title={checked && status && !status.configured ? status.missing.map((m) => m.label[lang]).join(', ') : undefined}>
+            {switchText(checked, status, lang)}
+          </small>
         </span>
       </label>
     </li>
@@ -655,10 +657,8 @@ function switchText(checked: boolean, status: Status | undefined, lang: 'sl' | '
   if (!checked) return sl ? 'Izklopljen' : 'Off'
   if (!status) return sl ? 'Vklopljen' : 'On'
   if (status.problem) return sl ? 'Geslo je treba vpisati znova' : 'The password must be entered again'
-  if (!status.configured) {
-    const names = status.missing.map((m) => m.label[lang]).join(', ')
-    return (sl ? 'Manjkajo podatki' : 'Details missing') + (names ? `: ${names}` : '')
-  }
+  // Only the count here, so the boxes stay the same size; the carrier's tab names the fields.
+  if (!status.configured) return (sl ? 'Manjkajo podatki' : 'Details missing') + (status.missing.length ? ` (${status.missing.length})` : '')
   return (sl ? 'Pripravljen' : 'Ready') + (status.test ? (sl ? ' · testno okolje' : ' · test server') : '')
 }
 
@@ -745,7 +745,7 @@ const TOOLS_TEXT = {
     ok: 'Povezava deluje.',
     failed: 'Povezava ni uspela',
     legend: 'Polja z * so obvezna, da prevoznik deluje (vrednost lahko pride tudi iz okolja – to piše sivo v praznem polju). Stanje zgoraj velja za shranjene nastavitve; »Preveri povezavo« preizkusi tudi še neshranjene vnose.',
-    hint: { env: 'Iz okolja (.env)', envSecret: 'Nastavljeno v okolju (.env)', default: 'Privzeto', code: 'Iz kode', codeSecret: 'Nastavljeno v kodi' },
+    hint: { env: 'Iz okolja (.env)', envSecret: 'Nastavljeno v okolju (.env)', general: 'Z zavihka Splošno', default: 'Privzeto', code: 'Iz kode', codeSecret: 'Nastavljeno v kodi' },
   },
   en: {
     ready: 'Ready',
@@ -759,7 +759,7 @@ const TOOLS_TEXT = {
     ok: 'The connection works.',
     failed: 'The connection failed',
     legend: 'Fields with * are needed for the carrier to work (the value may also come from the environment; an empty field says so in grey). The status above is for the saved settings; "Check the connection" also tries entries that are not saved yet.',
-    hint: { env: 'From the environment (.env)', envSecret: 'Set in the environment (.env)', default: 'Default', code: 'From code', codeSecret: 'Set in code' },
+    hint: { env: 'From the environment (.env)', envSecret: 'Set in the environment (.env)', general: 'From the General tab', default: 'Default', code: 'From code', codeSecret: 'Set in code' },
   },
 }
 
@@ -912,7 +912,8 @@ const LABEL_CSS = `
 
 const LABEL_TEXT = {
   sl: {
-    a5: ['A5 — pol lista A4', 'Ena nalepka na samolepilnem listu A5 ali na polovici A4. Za navaden pisarniški tiskalnik.'],
+    a5: ['A5 — ena nalepka na list', 'Vsaka nalepka na svojem listu A5. Za samolepilne liste A5 ali tiskalnik s papirjem A5.'],
+    a5x2: ['A5 × 2 — dve nalepki na list A4', 'Dve nalepki A5 druga ob drugi na listu A4. Za liste A4 z dvema nalepkama A5 in navaden pisarniški tiskalnik. Pri eni sami nalepki ostane druga polovica prosta – list obrnite in ga uporabite še enkrat.'],
     a6: ['A6 — 105 × 148 mm', 'Velikost prevoznikove nalepke. Za termalni tiskalnik nalepk (10 × 15 cm).'],
     a4: ['A4 — 4 nalepke na list', 'Do štiri nalepke na enem listu A4 s samolepilnimi nalepkami. Varčno pri več paketih.'],
     test: 'Natisni testno nalepko',
@@ -920,7 +921,8 @@ const LABEL_TEXT = {
     saved: 'Vsaka nalepka se ob prvem tisku shrani, zato ponovni tisk ni odvisen od prevoznika.',
   },
   en: {
-    a5: ['A5 — half an A4 sheet', 'One label on an A5 sticker sheet or half of an A4. For an ordinary office printer.'],
+    a5: ['A5 — one label per sheet', 'Each label on its own A5 page. For A5 sticker sheets or a printer loaded with A5 paper.'],
+    a5x2: ['A5 × 2 — two labels per A4 sheet', 'Two A5 labels side by side on an A4 sheet. For A4 sheets with two A5 stickers and an ordinary office printer. With a single label the other half stays free: turn the sheet round and use it again.'],
     a6: ['A6 — 105 × 148 mm', 'The carrier\u2019s own label size. For a thermal label printer (10 × 15 cm).'],
     a4: ['A4 — 4 labels per sheet', 'Up to four labels on one A4 sticker sheet. Economical with several parcels.'],
     test: 'Print a test label',
@@ -930,7 +932,7 @@ const LABEL_TEXT = {
 }
 
 /** Small pictures of how the label sits on the paper. */
-const LabelPicture = ({ format }: { format: 'a5' | 'a6' | 'a4' }) => {
+const LabelPicture = ({ format }: { format: 'a5' | 'a5x2' | 'a6' | 'a4' }) => {
   const paper = { fill: 'var(--theme-elevation-0)', stroke: 'var(--theme-elevation-400)', strokeWidth: 1 }
   const label = { fill: 'var(--theme-elevation-150)', stroke: 'var(--theme-elevation-500)', strokeWidth: 1 }
   if (format === 'a6')
@@ -941,9 +943,17 @@ const LabelPicture = ({ format }: { format: 'a5' | 'a6' | 'a4' }) => {
     )
   if (format === 'a5')
     return (
+      <svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true">
+        <rect x="6" y="6" width="32" height="44" rx="1.5" {...paper} />
+        <rect x="9" y="9" width="26" height="38" rx="1" {...label} />
+      </svg>
+    )
+  if (format === 'a5x2')
+    return (
       <svg width="64" height="56" viewBox="0 0 64 56" aria-hidden="true">
-        <rect x="4" y="8" width="56" height="40" rx="1.5" {...paper} />
-        <rect x="18" y="11" width="28" height="34" rx="1" {...label} />
+        <rect x="2" y="7" width="60" height="42" rx="1.5" {...paper} />
+        <rect x="5" y="10" width="26" height="36" rx="1" {...label} />
+        <rect x="33" y="10" width="26" height="36" rx="1" {...label} />
       </svg>
     )
   return (
@@ -969,7 +979,7 @@ export function LabelHelp(props: LabelHelpProps) {
     <div className="wps-labels">
       <style>{LABEL_CSS}</style>
       <ul>
-        {(['a5', 'a6', 'a4'] as const).map((f) => (
+        {(['a5', 'a5x2', 'a6', 'a4'] as const).map((f) => (
           <li key={f} data-on={format === f}>
             <LabelPicture format={f} />
             <span>
@@ -987,6 +997,60 @@ export function LabelHelp(props: LabelHelpProps) {
       </div>
       <div className="field-description" style={{ marginTop: 8 }}>
         {t.saved}
+      </div>
+    </div>
+  )
+}
+
+
+/* ---------- a carrier's sender address taken from the shop's ---------- */
+
+export type SharedSenderProps = { carrier?: string; carrierName?: string; toggle?: string; hide?: string[] }
+
+const SHARED_TEXT = {
+  sl: {
+    used: (c: string) => `${c} kot pošiljatelja uporablja naslov z zavihka Splošno:`,
+    none: 'Naslov pošiljatelja na zavihku Splošno še ni vpisan ali ni popoln (naziv, ulica, poštna številka, kraj). Vpišite ga tam.',
+    own: (c: string) => `Spodaj vpišite naslov, s katerega odhajajo paketi za ${c}. Polje, ki ga pustite prazno, vzame vrednost z zavihka Splošno.`,
+  },
+  en: {
+    used: (c: string) => `${c} uses the address from the General tab as the sender:`,
+    none: 'The sender address on the General tab is not entered yet or is incomplete (name, street, postal code, city). Enter it there.',
+    own: (c: string) => `Enter below the address ${c} parcels leave from. A field left empty takes the value from the General tab.`,
+  },
+}
+
+/**
+ * Sits under a carrier's "use the sender address from the General tab" switch. While the switch is
+ * on it shows that address (as it stands in the form) and hides the carrier's own sender fields;
+ * they stay in the form, so what was typed there is kept for when the switch is turned off.
+ */
+export function SharedSender(props: SharedSenderProps) {
+  const carrier = props.carrier ?? ''
+  const lang = useLang()
+  const t = SHARED_TEXT[lang]
+  const on = useFormFields(([fields]) => (fields as any)?.[`${carrier}.${props.toggle ?? 'useShopSender'}`]?.value !== false)
+  // The shop's address as one string, so this redraws only when it changes.
+  const shop = useFormFields(([fields]) => JSON.stringify(['name', 'street', 'postalCode', 'city', 'contact', 'phone', 'email'].map((k) => String((fields as any)?.[`general.sender.${k}`]?.value ?? '').trim())))
+  const [name, street, postalCode, city, contact, phone, email] = JSON.parse(shop) as string[]
+  const complete = Boolean(name && street && postalCode && city)
+  const q = (n: string) => `${carrier}.${n}`.replace(/["\\]/g, '')
+  // Payload's own inputs carry the field path as their name; our address search carries it as data-wps-path.
+  const css = on ? (props.hide ?? []).map((n) => `:is(.field-type.text,.field-type.number,.field-type.textarea):has(input[name="${q(n)}"]),[data-wps-path="${q(n)}"]`).join(',') + '{display:none}' : ''
+  return (
+    <div className="field-type wps-shared-sender" style={{ marginBottom: 'var(--base)' }}>
+      {css ? <style>{css}</style> : null}
+      <div className="field-description" style={{ margin: 0, display: 'block' }} aria-live="polite">
+        {!on ? (
+          t.own(props.carrierName ?? carrier)
+        ) : complete ? (
+          <>
+            {t.used(props.carrierName ?? carrier)}
+            <strong style={{ display: 'block', marginTop: 4, color: 'var(--theme-elevation-800)' }}>{[name, street, `${postalCode} ${city}`, contact, phone, email].filter(Boolean).join(', ')}</strong>
+          </>
+        ) : (
+          <span style={{ color: 'var(--theme-warning-600, #b45309)' }}>{t.none}</span>
+        )}
       </div>
     </div>
   )
