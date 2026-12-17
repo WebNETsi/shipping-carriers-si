@@ -1,4 +1,8 @@
 import {
+  labelFormat,
+  toA5
+} from "../../chunk-RGBRMRDO.js";
+import {
   hasRequired,
   phoneNational
 } from "../../chunk-UO4U7OTJ.js";
@@ -431,6 +435,15 @@ async function cancelShipment(cfg, guid, trackingNumber) {
   await deleteParcel(cfg, guid, trackingNumber);
 }
 
+// src/carriers/posta/labels.ts
+async function labelPdf(cfg, guid, numbers, format, marginMm = 3) {
+  const f = labelFormat(format, "a5");
+  const data = numbers.join(";");
+  if (f === "a4") return getDocument(cfg, guid, data, { paperSize: "A4" });
+  const a6 = await getDocument(cfg, guid, data, { paperSize: null });
+  return f === "a6" ? a6 : toA5(a6, marginMm);
+}
+
 // src/carriers/posta/index.ts
 var toInput = (r) => ({
   parcelType: Number(r.service),
@@ -559,6 +572,7 @@ export {
   getPopis,
   getStatus,
   interpretStatus,
+  labelPdf,
   normalisePhone,
   pick,
   postData,

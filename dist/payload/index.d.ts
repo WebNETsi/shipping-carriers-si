@@ -254,6 +254,8 @@ type ResolvedOptions = Required<Pick<ShippingPluginOptions, 'carriers' | 'collec
     panelOptions: ShippingPanelOptions;
     /** null when the settings screen is switched off. */
     settings: Required<Pick<ShippingSettingsOptions, 'slug'>> & Pick<ShippingSettingsOptions, 'group' | 'access'> | null;
+    /** The collection already has `processNumber` as a number field (from the Pošta-only package): write numbers, not text. */
+    numericProcessNumber?: boolean;
     /** null when checkout is switched off. */
     checkout: (Required<Pick<ShippingCheckoutOptions, 'pointsSlug' | 'endpoints' | 'rateLimit'>> & Pick<ShippingCheckoutOptions, 'rates' | 'geocode'>) | null;
 };

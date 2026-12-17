@@ -148,6 +148,13 @@ declare class PostaError extends ShippingError {
 }
 
 /**
+ * Labels for one or more parcel numbers of the same submission (guid), in the
+ * format asked for: A6 as Pošta makes it, A5 (the A6 enlarged locally), or
+ * Pošta's own A4 sheet.
+ */
+declare function labelPdf(cfg: PostaConfig, guid: string, numbers: string[], format?: LabelFormat, marginMm?: number): Promise<Buffer>;
+
+/**
  * What a shipment looks like to Pošta (eOddajaData, "Navodila za pripravo
  * podatkovne strukture JSON", 12/2025) and the choices an admin form offers.
  *
@@ -293,4 +300,4 @@ declare function cancelShipment(cfg: PostaConfig, guid: string, trackingNumber: 
 
 declare const posta: () => Carrier;
 
-export { type Addressee, CODE_TEXT, type CreateOptions, DEFAULT_INTL_PARCEL_TYPE, EXCLUSIVE_TIME, type MessageLocale, OPTIONAL_SERVICES, PARCEL_TYPES, PENDING_CODES, PRODUCTION_API_URL, type PostaConfig, PostaError, type PostaOptions, PostaValidationError, type ProcessStatus, type RecordOptions, SUPPORTED_COUNTRIES, type ServiceDef, type ShipmentInput, type ShipmentParcel, type ShipmentResult, TEST_API_URL, buildRecord, call, cancelShipment, configFromEnv, countryId, createConfig, createShipment, decodeBody, deleteParcel, getDocument, getGuid, getPopis, getStatus, interpretStatus, normalisePhone, pick, postData, posta, refreshShipment, statusError, suggestParcelType, trackingUrl, validateShipment, waitForStatus };
+export { type Addressee, CODE_TEXT, type CreateOptions, DEFAULT_INTL_PARCEL_TYPE, EXCLUSIVE_TIME, type MessageLocale, OPTIONAL_SERVICES, PARCEL_TYPES, PENDING_CODES, PRODUCTION_API_URL, type PostaConfig, PostaError, type PostaOptions, PostaValidationError, type ProcessStatus, type RecordOptions, SUPPORTED_COUNTRIES, type ServiceDef, type ShipmentInput, type ShipmentParcel, type ShipmentResult, TEST_API_URL, buildRecord, call, cancelShipment, configFromEnv, countryId, createConfig, createShipment, decodeBody, deleteParcel, getDocument, getGuid, getPopis, getStatus, interpretStatus, labelPdf, normalisePhone, pick, postData, posta, refreshShipment, statusError, suggestParcelType, trackingUrl, validateShipment, waitForStatus };

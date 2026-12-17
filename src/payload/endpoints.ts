@@ -127,7 +127,7 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
   /** Order fields to save for a created / pending / refused shipment. */
   const patchFor = (order: Doc, r: CarrierShipment): Doc => {
     const g = { ...(order[F.group] ?? {}) }
-    if (r.processNumber != null) g.processNumber = String(r.processNumber)
+    if (r.processNumber != null) g.processNumber = o.numericProcessNumber ? Number(r.processNumber) || null : String(r.processNumber)
     if (r.ref) g.ref = r.ref
     if (r.state === 'ok') {
       return {
@@ -326,7 +326,7 @@ export function createEndpoints(o: ResolvedOptions): Endpoint[] {
           test: client.test,
           status: 'processing',
           error: '',
-          processNumber: '',
+          processNumber: o.numericProcessNumber ? null : '',
           labelPrintedAt: null,
           cancelledAt: null,
           cancelledNumber: '',

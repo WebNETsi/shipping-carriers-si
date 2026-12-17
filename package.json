@@ -1,6 +1,6 @@
 {
   "name": "@webnet/shipping-carriers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shipping carriers for Node and Payload CMS: Pošta Slovenije, DPD (SI/HR), Express One and GLS (SI/HR). Shipments, labels, pickup orders, a settings screen, a tracking e-mail — and the checkout: delivery options, price lists, pickup-point picker.",
   "repository": { "type": "git", "url": "git+https://github.com/WebNETsi/shipping-carriers-si.git" },
   "homepage": "https://github.com/WebNETsi/shipping-carriers-si#readme",

@@ -898,7 +898,7 @@ function createEndpoints(o) {
   const labelKey = (carrierId, h) => `${carrierId}-${h.trackingNumbers.join("_") || h.ref}`;
   const patchFor = (order, r) => {
     const g = { ...order[F.group] ?? {} };
-    if (r.processNumber != null) g.processNumber = String(r.processNumber);
+    if (r.processNumber != null) g.processNumber = o.numericProcessNumber ? Number(r.processNumber) || null : String(r.processNumber);
     if (r.ref) g.ref = r.ref;
     if (r.state === "ok") {
       return {
@@ -1087,7 +1087,7 @@ function createEndpoints(o) {
           test: client.test,
           status: "processing",
           error: "",
-          processNumber: "",
+          processNumber: o.numericProcessNumber ? null : "",
           labelPrintedAt: null,
           cancelledAt: null,
           cancelledNumber: ""
@@ -1533,6 +1533,11 @@ function hasField(fields, name) {
   }
   return false;
 }
+function groupFieldType(fields, group, name) {
+  const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : x.type === "tabs" ? (x.tabs ?? []).flatMap((t) => t.name ? [] : flat(t.fields ?? [])) : [x]);
+  const g = flat(fields).find((f) => f.name === group && f.type === "group");
+  return g ? flat(g.fields ?? []).find((f) => f.name === name)?.type : void 0;
+}
 function completeGroup(fields, name) {
   const flat = (list) => list.flatMap((x) => x.type === "row" || x.type === "collapsible" ? flat(x.fields ?? []) : [x]);
   const wanted = flat(shippingGroupField(name).fields);
@@ -1589,6 +1594,7 @@ var shippingPlugin = (options) => (incoming) => {
         else fields.splice(0, fields.length, ...completeGroup(fields, F.group));
         if (o.checkout && !hasField(fields, F.delivery)) fields.push(deliveryField(F.delivery));
       }
+      o.numericProcessNumber = groupFieldType(fields, o.fields.group, "processNumber") === "number";
       if (o.panel && !hasField(fields, "shippingPanel")) fields.unshift(shippingPanelField("shippingPanel", o.panelOptions));
       return { ...c, fields, endpoints: c.endpoints === false ? false : [...c.endpoints ?? [], ...createEndpoints(o)] };
     })

@@ -120,6 +120,13 @@ export function hasField(fields: Field[], name: string): boolean {
   return false
 }
 
+/** The type of a sub-field of the (top-level) group `group`, or undefined. Looks through rows, collapsibles and unnamed tabs. */
+export function groupFieldType(fields: Field[], group: string, name: string): string | undefined {
+  const flat = (list: any[]): any[] => list.flatMap((x) => (x.type === 'row' || x.type === 'collapsible' ? flat(x.fields ?? []) : x.type === 'tabs' ? (x.tabs ?? []).flatMap((t: any) => (t.name ? [] : flat(t.fields ?? []))) : [x]))
+  const g = flat(fields as any[]).find((f) => f.name === group && f.type === 'group')
+  return g ? flat(g.fields ?? []).find((f) => f.name === name)?.type : undefined
+}
+
 /**
  * When the collection already declares the shipment group (for example to keep
  * sub-fields of an earlier integration), add the sub-fields the plugin needs

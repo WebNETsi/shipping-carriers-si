@@ -1,7 +1,7 @@
 import type { CollectionConfig, Config, Field, PayloadRequest, Plugin } from 'payload'
 import { checkoutEndpoints, CUSTOM_KEY, deliveryField, pickupPointsCollection } from './checkout'
 import { collectionAllows, createEndpoints } from './endpoints'
-import { completeGroup, hasField, shippingGroupField, shippingPanelField, trackingEmailSentAtField, trackingNumberField, trackingUrlField } from './fields'
+import { completeGroup, groupFieldType, hasField, shippingGroupField, shippingPanelField, trackingEmailSentAtField, trackingNumberField, trackingUrlField } from './fields'
 import { resolveOptions } from './resolve'
 import { settingsGlobal } from './settings'
 import type { ShippingPluginOptions } from './types'
@@ -57,6 +57,7 @@ export const shippingPlugin =
           else fields.splice(0, fields.length, ...completeGroup(fields, F.group))
           if (o.checkout && !hasField(fields, F.delivery)) fields.push(deliveryField(F.delivery))
         }
+        o.numericProcessNumber = groupFieldType(fields, o.fields.group, 'processNumber') === 'number'
         if (o.panel && !hasField(fields, 'shippingPanel')) fields.unshift(shippingPanelField('shippingPanel', o.panelOptions))
         return { ...c, fields, endpoints: c.endpoints === false ? false : [...(c.endpoints ?? []), ...createEndpoints(o)] }
       }),

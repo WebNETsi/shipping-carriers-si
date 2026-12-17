@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-17
+
+For projects coming from `@webnet/posta-slovenije`:
+- `labelPdf(cfg, guid, numbers, format)` is exported from `/posta` again.
+- When the orders collection already has `processNumber` as a number field, the plugin writes a number (it writes text into its own field).
+
 ## 0.1.0 — 2026-12-16
 
 First version. Successor of `@webnet/posta-slovenije` 1.1.0, restructured around a carrier interface.

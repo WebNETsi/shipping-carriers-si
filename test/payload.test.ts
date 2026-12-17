@@ -432,6 +432,18 @@ describe('endpoints', () => {
     expect((await custom.call('get', '/:id/shipping')).status).toBe(200)
   })
 
+  it('an existing numeric processNumber field (from the Pošta-only package) gets numbers, not text', async () => {
+    const f = fakeCarrier('fake', {}, { create: async () => ({ state: 'ok', ref: 'G1', parcels: [{ trackingNumber: 'TN1', trackingUrl: '' }], trackingNumber: 'TN1', processNumber: '9001' }) })
+    const legacy = { collections: [{ slug: 'orders', fields: [{ name: 'posta', type: 'group', fields: [{ type: 'row', fields: [{ name: 'guid', type: 'text' }, { name: 'processNumber', type: 'number' }] }] }] }] } as any
+    const config = shippingPlugin({ mapOrder, carriers: [f.carrier], fields: { group: 'posta' }, labelStore: memoryLabelStore() })(legacy) as any
+    const orders = config.collections[0]
+    const db: any = { id: 7, name: 'Janez', email: 'j@example.com' }
+    const payload: any = { secret: 's', collections: { orders: { config: orders } }, findGlobal: async () => ({ fake: { key: 'k' } }), findByID: async () => structuredClone(db), update: async ({ data }: any) => Object.assign(db, data) }
+    const call = (method: string, path: string, body?: any) => orders.endpoints.find((e: any) => e.method === method && e.path === path).handler({ user: { id: 1 }, payload, routeParams: { id: '7' }, url: 'http://x/api/orders/7', i18n: { language: 'sl' }, json: async () => body ?? {} })
+    await call('post', '/:id/shipping', formBody)
+    expect(db.posta.processNumber).toBe(9001)
+  })
+
   it('reads shipments stored by the older Pošta-only package (guid, no carrier)', async () => {
     const p = fakeCarrier('posta')
     const h = harness({ carriers: [p.carrier], global: { posta: { key: 'k' } }, fields: { group: 'posta' } })
